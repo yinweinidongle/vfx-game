@@ -16,6 +16,7 @@ import { GameTaichuSet } from './GameTaichuSet.js';
 import { damageThroughDefense, levelsEarned, TAICHU_UNLOCK_LEVEL } from './Progression.js';
 import { cleanGroundStones, dropSpiritStones, groundStones } from './SpiritStones.js';
 import { RealmJourney, readRealmProgress } from './RealmJourney.js';
+import { ABYSS_BOOK, collectAbyssBook, dropAbyssBook, readAbyssBooks, readGroundBooks, serializeGroundBooks } from './AbyssTickets.js';
 
 const fresh = kind => ({ version: 1, kind, level: 1, xp: 0, gold: 0, seals: [false, false], cleared: [], opened: [], memories: [], inventory: [], equipment: {}, boons: { power: 0, vitality: 0, spirit: 0 }, checkpoint: 'camp', playTime: 0, kills: 0, deaths: 0, won: false, challenge: 0, pendingBoons: 0, trackedChapter: 0, gearBag:[],gearEquipped:{},nextGearId:1,gearPity:0,shopEpoch:0,shopBought:[],groundGear:[],nextLootId:1 });
 export function readSave(storage,key=SAVE_KEY) {
@@ -41,9 +42,12 @@ export function readSave(storage,key=SAVE_KEY) {
     for (const b of BOONS) d.boons[b.id] = clamp(Math.floor(Number(s.boons?.[b.id]) || 0), 0, 50);
     if (INTERACTABLES.some(i => i.type === 'camp' && i.id === s.checkpoint)) d.checkpoint = s.checkpoint;
     readGearSave(s,d);
-    d.realms = readRealmProgress(s.realms);
-    d.groundStones = cleanGroundStones(s.groundStones, new Set(d.groundGear.map(drop => drop.lootId)));
-    for (const drop of d.groundStones) d.nextLootId = Math.max(d.nextLootId, drop.lootId + 1);
+    d.realms = readRealmProgress(s.realms, d.level);
+    d.abyssBooks = readAbyssBooks(s.abyssBooks);
+    const reserved = new Set(d.groundGear.map(drop => drop.lootId));
+    d.groundStones = cleanGroundStones(s.groundStones, reserved);
+    d.groundBooks = readGroundBooks(s.groundBooks, reserved);
+    for (const id of reserved) d.nextLootId = Math.max(d.nextLootId, id + 1);
     return d;
   } catch { return null; }
 }
@@ -52,12 +56,13 @@ export function readSave(storage,key=SAVE_KEY) {
 export class GameState {
   constructor(kind = 'sword', save = null) {
     this.save = save || fresh(kind); if(!this.save.gearBag)readGearSave(this.save,this.save);this.kind = this.save.kind;this.gear=new GameGear(this);
+    this.save.abyssBooks = readAbyssBooks(this.save.abyssBooks);
     this.cycle = sampleWorldCycle(this.save.playTime);
     this.time = 0; this.events = []; this.enemies = []; this.obstacles = [];
     this.projectiles = Array.from({ length: 96 }, (_, id) => ({ id, alive: false, hit: new Set() }));
     this.zones = Array.from({ length: 24 }, () => ({ alive: false }));
     this.haloVolley=new GameHaloVolley(this);this.fervorVolley=new GameFervorVolley(this);this.awakening=new GameAwakening(this);this.taichuSet=new GameTaichuSet(this);this.lockedTarget=null;
-    this.drops = [...(this.save.groundGear || []), ...(this.save.groundStones || [])]
+    this.drops = [...(this.save.groundGear || []), ...(this.save.groundStones || []), ...(this.save.groundBooks || [])]
       .filter(d => isLand(d.x,d.z,.1))
       .map(d => ({...d, ...(d.gear ? {gear:{...d.gear}} : {}), alive:true}));
     this.save.nextLootId ||= 1;this.save.groundGear ||= [];this.pendingBoons = this.save.pendingBoons || 0; this.started = new Set(this.save.cleared);
@@ -77,7 +82,9 @@ export class GameState {
     this.vitality=vitalityGrowth(this.save.boons.vitality);this.spirit=spiritGrowth(this.save.boons.spirit);
     this.stats=this.statsFor();this.growth=attackGrowth(this.kind,this.stats.damage,CLASSES[this.kind].damage,this.save.boons.power);
     this.player.shield=Math.min(this.vitality.capacity,(this.player.shield||0)+Math.max(0,this.vitality.capacity-(oldShield?.capacity||0)));
-    this.player.energy=oldSpirit?Math.min(this.stats.energyMax,this.player.energy+Math.max(0,this.spirit.energyMax-oldSpirit.energyMax)):this.stats.energyMax;
+    this.player.energy=oldStats
+      ? Math.min(this.stats.energyMax,this.player.energy+Math.max(0,this.stats.innateEnergy-oldStats.innateEnergy))
+      : this.stats.energyMax;
     this.player.hp=Math.min(this.player.hp,this.stats.hp);
     if(oldShield&&this.vitality.level>oldShield.level)this.emit('vitalityUpgrade',{text:`长生 ${this.vitality.level} 层 · 护罩可吸收 ${this.vitality.capacity} 点伤害`});
     if(oldSpirit&&this.spirit.level>oldSpirit.level)this.emit('spiritUpgrade',{text:`灵息 ${this.spirit.level} 层 · ${this.spirit.name} · 灵力上限 ${this.stats.energyMax}`});
@@ -90,13 +97,28 @@ export class GameState {
     const c = CLASSES[this.kind], b = this.save.boons, items = Object.values(equipment).map(id => ITEMS[id]).filter(Boolean);
     const sum = k => items.reduce((n, i) => n + (i[k] || 0), 0);
     const spirit=spiritGrowth(b.spirit),gear=equippedGearStats(this.save,gearEquipped);
+    const levels = this.save.level - 1;
+    const defense = Math.round(levels * .85);
+    const innateEnergy = spirit.energyMax + levels;
     const taichu=gear.taichuCount===TAICHU_SET_SIZE,attackBase=(c.damage+gear.damage)*(taichu?2:1);
-    return { hp: c.hp + (this.save.level - 1) * 14 + b.vitality * 35 + sum('vitality')+gear.hp, damage: attackBase * (1 + b.power * .12 + sum('power') + (this.save.level - 1) * .10), attackBase, taichu, taichuCount:gear.taichuCount, crit: Math.min(.7, .08 + sum('crit') + (this.kind === 'ice' ? .1 : 0)), haste: Math.min(.55, sum('haste') + b.spirit * .05), regen: (this.kind === 'cultivator' ? 2.8 : 2.2) * spirit.regenMultiplier+gear.regen, energyMax:spirit.energyMax+gear.energyMax, speed: c.speed*(1+Math.min(.65,gear.speed)),attackSpeed:1+Math.min(1.4,gear.attackSpeed) };
+    return {
+      hp: c.hp + levels * 14 + b.vitality * 35 + sum('vitality') + gear.hp,
+      defense,
+      damage: attackBase * (1 + b.power * .12 + sum('power') + levels * .10),
+      attackBase, taichu, taichuCount:gear.taichuCount,
+      crit: Math.min(.7, .08 + sum('crit') + (this.kind === 'ice' ? .1 : 0)),
+      haste: Math.min(.55, sum('haste') + b.spirit * .05),
+      regen: ((this.kind === 'cultivator' ? 2.8 : 2.2) + levels * .018) * spirit.regenMultiplier + gear.regen,
+      innateEnergy, energyMax:innateEnergy + gear.energyMax,
+      speed: c.speed * (1 + Math.min(.65,gear.speed)),
+      attackSpeed: 1 + Math.min(1.4,gear.attackSpeed),
+    };
   }
   write(storage) {
     try {
       this.gear.syncGround(false);
       this.save.groundStones = groundStones(this.drops);
+      this.save.groundBooks = serializeGroundBooks(this.drops);
       this.save.rng = this.rng;
       storage.setItem(SAVE_KEY, JSON.stringify(this.save));
       this.saveDirty = false;
@@ -239,7 +261,7 @@ export class GameState {
     const critical = this.random() < this.stats.crit;
     const damage = Math.max(1, Math.round(damageThroughDefense(amount * (critical ? 1.75 : 1), enemy.defense)));
     enemy.hp = Math.max(0, enemy.hp - damage); enemy.flash = .15;
-    if (element === 'frost') enemy.frozen = enemy.type === 'boss' ? .35 : enemy.elite ? .7 : 1.65;
+    if (element === 'frost') enemy.frozen = enemy.type === 'boss' || enemy.abyssBoss ? .35 : enemy.elite ? .7 : 1.65;
     else if (enemy.type !== 'boss' && !enemy.elite) enemy.stagger = .16;
     if (enemy.state === 'windup' && (enemy.frozen > 0 || enemy.stagger > 0)) { enemy.state = 'chase'; enemy.timer = .45; }
     this.player.combat = 4;
@@ -250,8 +272,10 @@ export class GameState {
     if (enemy.hp === 0) {
       enemy.state = 'dead'; this.save.kills++; this.gainXP(enemy.xp);
       this.drops.push({x:enemy.x, z:enemy.z, age:0, alive:true});
+      const misses = this.save.gearPity;
       this.gear.drop(enemy);
       dropSpiritStones(this, enemy);
+      dropAbyssBook(this, enemy, misses);
       this.emit('death', {enemy});
       if(enemy.realm) this.realms.onDeath(enemy);
       else this.encounters.onDeath(enemy);
@@ -260,6 +284,7 @@ export class GameState {
   }
   hurt(damage,source=null) {
     const p = this.player; if (this.dead || p.invulnerable > 0) return;
+    damage = damageThroughDefense(damage, this.stats.defense);
     const absorbed=Math.min(p.shield,Math.max(0,damage));p.shield-=absorbed;p.shieldDelay=this.vitality.delay;
     p.hp = Math.max(0, p.hp - (damage-absorbed)); p.invulnerable = .4; p.combat = 5;
     if(absorbed>0){const dx=(source?.x??p.x+Math.sin(p.yaw))-p.x,dz=(source?.z??p.z+Math.cos(p.yaw))-p.z,len=Math.hypot(dx,dz)||1;this.emit('shieldHit',{absorbed,broken:p.shield<=0,nx:dx/len,nz:dz/len});}
@@ -291,7 +316,7 @@ export class GameState {
       }
     }
     if (before < TAICHU_UNLOCK_LEVEL && this.save.level >= TAICHU_UNLOCK_LEVEL) {
-      this.emit('toast', {text:'太初寻宝已开启 · 击败敌人有极低概率获得太初装备。'});
+      this.emit('toast', {text:`太初装备与${ABYSS_BOOK.name}已加入掉落 · 从安全灯台挑战深渊。`});
     }
   }
   settleCappedBoons() {
@@ -349,12 +374,13 @@ export class GameState {
     if (!this.save.won || !this.gear.canTrade()) return null;
     const progress = structuredClone(this.save);
     Object.assign(progress, {challenge: progress.challenge + 1, won: false, seals: [false, false],
-      cleared: [], opened: [], trackedChapter: 0, checkpoint: 'camp', realms:readRealmProgress(null), groundGear: [], groundStones: [], rng: this.rng});
+      cleared: [], opened: [], trackedChapter: 0, checkpoint: 'camp', realms:readRealmProgress(null), groundGear: [], groundStones: [], groundBooks: [], rng: this.rng});
     const next = new GameState(this.kind, progress);
     for (const drop of this.drops) {
       if (!drop.alive) continue;
       if (drop.gear) next.gear.grant(drop.gear, false);
       if (drop.stones) next.save.gold += drop.stones;
+      if (drop.abyssBook) next.save.abyssBooks++;
     }
     return next;
   }
@@ -406,6 +432,12 @@ export class GameState {
         advanceLoot(d, dt, p, .10);
         if (d.landed && d.age > d.flight + .10 && distance(d, p) < .85) this.collectStones(d);
         else if (d.age > 60) this.collectStones(d, true);
+        continue;
+      }
+      if (d.abyssBook) {
+        advanceLoot(d, dt, p);
+        if (d.landed && d.age > d.flight+.24 && distance(d,p)<1.2) collectAbyssBook(this,d);
+        else if (d.age > 120) collectAbyssBook(this,d,true);
         continue;
       }
       if(d.gear){if(advanceLoot(d,dt,p))this.emit('gearLand',{lootId:d.lootId,x:d.x,y:d.y,z:d.z,rarity:d.gear.rarity});}

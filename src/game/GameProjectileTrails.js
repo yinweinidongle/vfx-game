@@ -45,7 +45,7 @@ export class GameProjectileTrails {
   }
   begin(b) {
     const id=b.id;this.count[id]=0;this.head[id]=-1;this.age[id]=0;this.wasAlive[id]=1;this.lastHead[id*3]=b.x;this.lastHead[id*3+1]=b.y;this.lastHead[id*3+2]=b.z;this.directions.set([Math.sin(b.yaw),0,Math.cos(b.yaw)],id*3);
-    this.color.set(b.owner==='enemy'?'#d069a5':b.color).multiplyScalar(Math.min(1.65,b.radiance||1));
+    this.color.set(b.color || '#d069a5').multiplyScalar(Math.min(1.65,b.radiance||1));
     this.styles.fill(spiritStyle(b),id*SAMPLES*2,(id+1)*SAMPLES*2);this.geometry.attributes.aStyle.needsUpdate=true;
     this.glow.fill(b.kind==='arrow'?3.4:b.kind==='frost'?2.15:1.7,id*SAMPLES*2,(id+1)*SAMPLES*2);this.geometry.attributes.aGlow.needsUpdate=true;for(let j=0;j<SAMPLES*2;j++)this.color.toArray(this.colors,(id*SAMPLES*2+j)*3);this.geometry.attributes.aColor.needsUpdate=true;
   }

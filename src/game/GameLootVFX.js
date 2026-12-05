@@ -4,6 +4,8 @@ import {GEAR_RARITIES, TAICHU_RARITY} from './GearData.js';
 import {equipmentProfile} from './EquipmentCatalog.js';
 import {LootFlare} from './LootFlare.js';
 import {STONE_CAPACITY} from './SpiritStones.js';
+import {ABYSS_BOOK, ABYSS_BOOK_DROP_CAP} from './AbyssTickets.js';
+import {Sculpture, realmMaterials} from './RealmSculpture.js';
 
 const CAP=96;
 
@@ -35,6 +37,23 @@ function makeStonePool() {
  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
  mesh.count=0;mesh.visible=false;mesh.frustumCulled=false;
  return mesh;
+}
+
+function makeBookPool() {
+ const sculpture=new Sculpture(), materials=realmMaterials(), group=new T.Group();
+ sculpture.add(new T.BoxGeometry(.68,.10,.86), '#6c2d59');
+ sculpture.add(new T.BoxGeometry(.56,.038,.76), '#ffc69f',[0,.06,0]);
+ sculpture.add(new T.BoxGeometry(.44,.024,.68), '#8a3f72',[0,.092,0]);
+ for(const z of [-.43,.43]) sculpture.rod([-.39,.065,z],[.39,.065,z],.06,.06,'#f8bdaf');
+ sculpture.facet([0,.123,0],[.14,.037,.17],ABYSS_BOOK.color);
+ const [part]=sculpture.build(group,materials).children;
+ materials.light.dispose();
+ part.material.emissive.set(ABYSS_BOOK.color).multiplyScalar(.27);
+ const pool=new T.InstancedMesh(part.geometry,part.material,ABYSS_BOOK_DROP_CAP);
+ pool.frustumCulled=false;
+ pool.count=0;
+ pool.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ return pool;
 }
 
 function groundMaterial(source, clock) {
@@ -92,6 +111,7 @@ export class GameLootVFX{
  constructor(scene,state,templates={},camera=null){
   this.state=state;this.camera=camera;this.group=new T.Group();scene.add(this.group);this.dummy=new T.Object3D();this.color=new T.Color();this.buckets=new Map();this.visibleDrops=[];this.flare=new LootFlare(this.group,camera);
   this.stones=makeStonePool();this.group.add(this.stones);
+  this.books=makeBookPool();this.group.add(this.books);
   this.clock={value:0};
   for(const [id,root]of Object.entries(templates)){
    root.updateWorldMatrix(true,true);const parts=[],outlines=[],bounds=new T.Box3().setFromObject(root),clearance=-bounds.min.z;
@@ -124,11 +144,22 @@ export class GameLootVFX{
  }
  update(dt=0,presenting=false){
   this.clock.value+=dt;
-  this.visibleDrops.length=0;for(const bucket of this.buckets.values())bucket.count=bucket.landed=0;let beams=0,stones=0;
+  this.visibleDrops.length=0;for(const bucket of this.buckets.values())bucket.count=bucket.landed=0;let beams=0,stones=0,books=0;
   for(const d of this.state.drops){
-   if(!d.alive||(!d.gear&&!d.stones)||Math.hypot(d.x-this.state.player.x,d.z-this.state.player.z)>40)continue;
+   if(!d.alive||(!d.gear&&!d.stones&&!d.abyssBook)||Math.hypot(d.x-this.state.player.x,d.z-this.state.player.z)>40)continue;
    if(d.stones){
     if(stones<STONE_CAPACITY)this.drawStone(d,stones++);
+    continue;
+   }
+   if(d.abyssBook){
+    if(books>=ABYSS_BOOK_DROP_CAP)continue;
+    this.visibleDrops.push(d);
+    const age=Math.min(1,d.age/d.flight);
+    this.dummy.position.set(d.x,Math.max(d.y??0,heightAt(d.x,d.z)+.13),d.z);
+    this.dummy.rotation.set((1-age)*3.9,d.seed+(1-age)*4.5,(1-age)*.65);
+    this.dummy.scale.setScalar(.96);
+    this.dummy.updateMatrix();
+    this.books.setMatrixAt(books++,this.dummy.matrix);
     continue;
    }
    if(this.visibleDrops.length>=CAP)continue;
@@ -162,6 +193,9 @@ export class GameLootVFX{
   this.beams.count=beams;this.beams.instanceMatrix.needsUpdate=beams>0;this.beams.geometry.attributes.aTint.needsUpdate=beams>0;
   this.stones.count=stones;
   this.stones.visible=stones>0;
+  this.books.count=books;
+  this.books.visible=books>0;
+  if(books)this.books.instanceMatrix.needsUpdate=true;
   if(stones){this.stones.material.uniforms.uTime.value=this.state.time;this.stones.instanceMatrix.needsUpdate=true;}
   this.flare.update(dt,presenting);
  }

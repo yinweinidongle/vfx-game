@@ -3,10 +3,11 @@ import { cleanLootMotion, createLootMotion, serializeLootMotion } from './LootMo
 export const STONE_CAPACITY = 48;
 
 export function rollSpiritStones(enemy, random) {
-  const chance = enemy.type === 'boss' ? 1 : enemy.elite ? .93 : .76;
+  const boss = enemy.type === 'boss' || enemy.abyssBoss;
+  const chance = boss ? 1 : enemy.elite ? .93 : .76;
   if (random() >= chance) return 0;
   const level = Math.max(1, Math.floor(enemy.level || 1));
-  const grade = enemy.type === 'boss' ? 5 : enemy.elite ? 2.15 : 1;
+  const grade = boss ? 5 : enemy.elite ? 2.15 : 1;
   const base = (9 + level * 3.6) * grade;
   return Math.round(base * (.72 + random() * .56));
 }

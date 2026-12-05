@@ -1,4 +1,6 @@
 import { equipmentIcon,equipmentProfile } from './EquipmentCatalog.js';
+import { ABYSS_BOOK, ABYSS_ENTRY_COST, buyAbyssBooks } from './AbyssTickets.js';
+import { itemIcon } from './GameIcons.js';
 import { GEAR_SLOTS,GEAR_RARITIES,GEAR_CAPACITY,TAICHU_RARITY,TAICHU_SET_SIZE,gearName,gearStats,gearSellValue,enhancementInfo,enhancementStyle,cultivationCost } from './GearData.js';
 
 const labels={hp:'生命',damage:'攻击',speed:'移速',attackSpeed:'攻速',regen:'回灵 / 秒',energyMax:'灵力上限'};
@@ -158,7 +160,13 @@ export class GameGearUI{
     const title={bag:'随身行囊',sell:'出售装备',shop:'云游商会',forge:'星炉淬炼',inherit:'太初强化继承',cultivate:'三道同修'}[this.mode];
     const head=`<header class="gear-header"><div><span class="kicker">FROSTBOUND / 装备与修行</span><h1>${title}</h1></div><div class="gear-wallet"><small>持有灵石</small><strong>${s.save.gold.toLocaleString()}</strong><span>行囊 ${bag.length} / ${GEAR_CAPACITY}</span></div></header>`;
     const tabs=`<nav class="gear-tabs">${[['bag','行囊'],['sell','出售'],['shop','商店'],['forge','强化'],['inherit','继承'],['cultivate','修行']].map(([key,name])=>`<button data-gear-tab="${key}" class="${this.mode===key?'active':''}">${name}</button>`).join('')}<button id="gear-relics">旧世遗物</button></nav>`;
-    const attributes=`<div class="gear-attributes"><span>攻击 <b>${Math.round(stats.damage)}</b></span><span>生命 <b>${stats.hp}</b></span><span>移速 <b>${stats.speed.toFixed(2)}</b></span><span>攻速 <b>×${stats.attackSpeed.toFixed(2)}</b></span><span>回灵 <b>${stats.regen.toFixed(1)}/s</b></span><span>灵力 <b>${stats.energyMax}</b></span></div>`;
+    const attributes=`<div class="gear-attributes"><span>攻击 <b>${Math.round(stats.damage)}</b></span><span>生命 <b>${stats.hp}</b></span><span>护甲 <b>${stats.defense}</b></span><span>移速 <b>${stats.speed.toFixed(2)}</b></span><span>攻速 <b>×${stats.attackSpeed.toFixed(2)}</b></span><span>回灵 <b>${stats.regen.toFixed(1)}/s</b></span><span>灵力 <b>${stats.energyMax}</b></span></div>`;
+    const isShop = this.mode === 'shop';
+    const books = isShop || this.mode === 'bag' ? `<article class="abyss-books">${itemIcon(ABYSS_BOOK.icon)}
+      <div><strong>${ABYSS_BOOK.name} <b>×${s.save.abyssBooks.toLocaleString()}</b></strong>
+      <small>${isShop?`${ABYSS_BOOK.price.toLocaleString()} 灵石 / 张 · `:''}${ABYSS_ENTRY_COST} 张可挑战裂星狱</small></div>
+      ${isShop ? [1,ABYSS_ENTRY_COST].map(n=>`<button data-buy-books="${n}" ${!merchant||s.save.gold<n*ABYSS_BOOK.price?'disabled':''}>购买 ${n} 张</button>`).join('') : ''}
+      </article>` : '';
     const equipped=`<div class="gear-equipped">${Object.keys(GEAR_SLOTS).map(slot=>{const g=s.gear.find(s.save.gearEquipped[slot]);return `<button data-slot-select="${slot}" class="${g?.rarity===TAICHU_RARITY?'taichu-slot':''}" style="--gear-rarity:${g?GEAR_RARITIES[g.rarity].color:'#657e8c'}"><small>${GEAR_SLOTS[slot].name}</small>${gearIcon(g||slot)}<span>${g?gearNameMarkup(g):'尚未穿戴'}</span></button>`;}).join('')}</div>`;
     const setBonus=stats.taichuCount?`<div class="gear-set-bonus" data-active="${stats.taichu}"><strong>太初套装 <b>${stats.taichuCount}/${TAICHU_SET_SIZE}</b></strong><span>${stats.taichu?'已激活':'集齐生效'} · 攻击 +100% · 移动幻影 · 攻击 5% 概率召唤陨星</span></div>`:'';
     const filters=`<div class="gear-filters">${[['all','全部'],...Object.entries(GEAR_SLOTS).map(([k,v])=>[k,v.name])].map(([key,name])=>`<button data-gear-filter="${key}" class="${this.filter===key?'active':''}">${name}</button>`).join('')}</div>`;
@@ -169,10 +177,21 @@ export class GameGearUI{
     const guidance = selling ? '已锁定或穿戴中的装备受保护。' :
       this.mode==='bag' ? '太初掉落自动锁定。' :
       merchant ? '灯台商会已开放' : '靠近安全的灯台可购买、强化、继承与修行。';
-    this.ui.open(`${head}${tabs}${selling||this.mode==='inherit'?'':attributes}<p class="gear-feedback ${this.feedback?'has-message':''}" role="status">${this.feedback||guidance}</p>${content}`,'gear-dialog');
+    this.ui.open(`${head}${tabs}${selling||this.mode==='inherit'?'':attributes}<p class="gear-feedback ${this.feedback?'has-message':''}" role="status">${this.feedback||guidance}</p>${books}${content}`,'gear-dialog');
     const d=this.ui.dialog;
     d.querySelectorAll('[data-gear-tab]').forEach(b=>b.onclick=()=>this.openMode(b.dataset.gearTab));
     d.querySelector('#gear-relics').onclick=()=>this.ui.relicInventory();
+    for (const button of d.querySelectorAll('[data-buy-books]')) button.onclick=()=>{
+      const count=Number(button.dataset.buyBooks);
+      if (buyAbyssBooks(s, count)) {
+        if (this.ui.game.save() === false) {
+          s.save.abyssBooks -= count;
+          s.save.gold += count * ABYSS_BOOK.price;
+          this.feedback='存档暂时无法写入，本次购买已撤销。';
+        } else this.feedback=`购入 ${count} 张${ABYSS_BOOK.name}。`;
+      } else this.feedback='请在安全灯台购买，并确认灵石充足。';
+      if (!this.ui.game.saveBlocked) this.render();
+    };
     if (this.mode==='inherit') { this.wireInheritance(d); return; }
     d.querySelectorAll('[data-gear-select]').forEach(b=>b.onclick=()=>{this.selected=b.dataset.gearSelect;this.feedback='';this.forgeOutcome='';this.render();});
     d.querySelectorAll('[data-gear-filter]').forEach(b=>b.onclick=()=>{this.filter=b.dataset.gearFilter;this.confirmSale=false;this.render();});

@@ -70,8 +70,8 @@ export class GameActors {
       if (!o.isMesh) return;
       const owned = (Array.isArray(o.material) ? o.material : [o.material]).map(m => {
         const c = m.clone(); c.transparent = true; c.opacity = 1; c.depthWrite = true;
-        if (enemy) c.color.lerp(new T.Color(enemy.color), enemy.elite ? .4 : .22);
-        const rimTint=enemy?.elite?new T.Color(enemy.color).multiplyScalar(.65):enemy?new T.Color(.035,.045,.065):new T.Color(.06,.15,.19),fill=new T.Vector2(enemy ? .8 : 1.35,enemy ? .24 : .52);
+        if (enemy) c.color.lerp(new T.Color(enemy.color), (enemy.elite ? .4 : .22) + (enemy.rank || 0)*.065);
+        const rimTint=enemy?.elite||enemy?.rank?new T.Color(enemy.color).multiplyScalar(.45+(enemy.rank||1)*.20):enemy?new T.Color(.035,.045,.065):new T.Color(.06,.15,.19),fill=new T.Vector2(enemy ? .8 : 1.35,enemy ? .24 : .52);
         c.onBeforeCompile=shader=>{shader.uniforms.uWorldNight=this.night;shader.uniforms.uActorRim={value:rimTint};shader.uniforms.uActorFill={value:fill};shader.fragmentShader='uniform float uWorldNight;uniform vec3 uActorRim;uniform vec2 uActorFill;\n'+shader.fragmentShader;
           shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`float silhouette=pow(clamp(1.-abs(dot(normalize(normal),normalize(vViewPosition))),0.,1.),3.);outgoingLight=max(outgoingLight,diffuseColor.rgb*mix(uActorFill.x,uActorFill.y,uWorldNight));outgoingLight+=silhouette*uActorRim;\n#include <opaque_fragment>`);
         };c.customProgramCacheKey=()=>'rpg-character-cycle-v2';
@@ -88,7 +88,7 @@ export class GameActors {
     actions.idle.play();
     const view = { group, pivot, model, mixer, actions, active: actions.idle, current: 'idle', materials, sourceScale: scale, enemy, upperArm: model.getObjectByName('mixamorigRightArm'), forearm: model.getObjectByName('mixamorigRightForeArm'), hand: model.getObjectByName('mixamorigRightHand') };
     view.eyes=['mixamorigLeftEye','mixamorigRightEye'].map(name=>model.getObjectByName(name));
-    if (enemy?.elite) view.insignia = new EliteInsignia(pivot,enemy.color);
+    if (enemy?.elite || enemy?.rank >= 2) view.insignia = new EliteInsignia(pivot,enemy.color);
     if (enemy && enemy.type === 'boss') {
       const m = new T.MeshBasicMaterial({ color: '#bdefff', transparent: true, opacity: .75, toneMapped: false });
       const crown = new T.Mesh(new T.TorusGeometry(.39, .025, 6, 40), m); crown.rotation.x = Math.PI / 2; crown.position.y = 2.2; pivot.add(crown); view.crown = crown;

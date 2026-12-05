@@ -119,6 +119,12 @@ export class RealmCreatures {
     }
     const group=new T.Group(), model=this.templates.get(enemy.type).clone(true), parts={};
     const body=this.materials.body.clone(), light=this.materials.light.clone();
+    if (enemy.abyss) {
+      body.color.set('#826b8d');
+      light.color.set(enemy.color).multiplyScalar(1.22);
+    } else if (enemy.rank) {
+      body.color.lerp(new T.Color(enemy.color),enemy.rank*.15);
+    }
     for(const material of [body,light]) material.transparent=true;
     model.traverse(piece=>{
       if(piece.name) parts[piece.name]=piece;
@@ -159,7 +165,8 @@ export class RealmCreatures {
     const fade=Math.min(1,1-(enemy.spawnGrace||0)/.8)*(1-dying);
     view.body.opacity=view.light.opacity=fade;
     view.body.emissive.setRGB(enemy.flash*.9+(enemy.frozen>0?.035:0),enemy.flash*.8,enemy.flash+(enemy.frozen>0?.18:0));
-    view.light.color.setScalar(1+wind*.9);
+    if (enemy.abyss) view.light.color.set(enemy.color).multiplyScalar(1.22+wind*.9);
+    else view.light.color.setScalar(1+wind*.9);
   }
   dispose() {
     for(const template of this.templates.values()) template.traverse(piece=>piece.geometry?.dispose());

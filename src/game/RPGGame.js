@@ -195,6 +195,7 @@ export class RPGGame {
     if(this.ready&&!this.paused)this.ui.update(dt,this.fps,this.renderer.info.render.calls);this.audio.update();
   }
   save() {
+    if (this.cycleTransition) return true;
     if (!this.ready || this.saveBlocked || this.storage?.conflict) return false;
     const ok = this.state.write(this.storage);
     if (!ok) {
@@ -211,16 +212,19 @@ export class RPGGame {
     this.ui.dialog.querySelector('.dialog-close').hidden = true;
   }
   challenge() {
-    const previous = this.state;
-    const next = previous.nextCycle();
+    if (!this.ready || this.cycleTransition || this.saveBlocked) return;
+    const next = this.state.nextCycle();
     if (!next) return;
-    this.state = next;
-    if (this.save() === false) {
-      this.state = previous;
+    if (!next.write(this.storage)) {
       this.saveProblem();
       return;
     }
-    window.location.href = 'game.html?continue=1';
+    // Keep every live subsystem on the old simulation until navigation completes.
+    // The unload handler must not save that simulation over the committed next round.
+    this.cycleTransition = true;
+    this.paused = true;
+    this.input.clear();
+    window.location.replace(`game.html?continue=${next.save.challenge}`);
   }
   dispose() { if(this.ready)this.save();window.removeEventListener('storage',this.onStorageChange);cancelAnimationFrame(this.raf);this.input.dispose();this.resizeObserver.disconnect();document.removeEventListener('visibilitychange',this.onVisibility);this.lootReveal?.dispose();this.awakeningView?.dispose();this.ui?.lootLabels?.dispose();this.fx?.dispose();this.guide?.dispose();this.actors.dispose();this.daylight.dispose();this.world.dispose();this.audio.dispose();this.targetRing.geometry.dispose();this.targetRing.material.dispose();for(const pass of this.composer.passes)pass.dispose();this.composer.dispose();this.environment.dispose();this.sun.shadow.dispose();this.renderer.dispose(); }
 }

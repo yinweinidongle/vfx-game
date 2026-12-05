@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeRelicChest } from './RelicChest.js';
 import { loadRuins } from './GameRuins.js';
 import { RealmWorld } from './RealmWorld.js';
-import { REALMS } from './RealmData.js';
+import { REALM_LOCATIONS } from './RealmData.js';
 import { MagicMandala } from '../vfx/cultivator/MagicMandala.js';
 import { CONNECTIONS, ENCOUNTERS, INTERACTABLES, ZONES, heightAt, isLand, segmentDistance } from './GameData.js';
 
@@ -17,7 +17,7 @@ export class GameWorld {
     this.scene = scene; this.state = state; this.group = new T.Group(); scene.add(this.group);
     this.night = { value: state.cycle?.night || 0 }; this.clock = { value: 0 }; this.hero = { value: new T.Vector3() }; this.mandalas = []; this.interact = new Map(); this.gates = [];
     this.materials = []; this.geometries = []; this.resources = []; this.colliders = []; this.ground(); this.architecture(); this.interactables(); this.atmosphere();
-    for(const realm of REALMS)this.colliders.push(...realm.obstacles);
+    for(const realm of REALM_LOCATIONS)this.colliders.push(...realm.obstacles);
     state.obstacles = this.colliders;
     this.realms = new RealmWorld(scene,state,this.clock,this.night,this.hero);
   }

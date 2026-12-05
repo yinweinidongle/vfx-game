@@ -63,17 +63,28 @@ export function enhancementStyle(level){
   return {from:stops[index][1],to:stops[index+1][1],mix:t,power:stops[index][2]+(stops[index+1][2]-stops[index][2])*t,width:.105+n*.012,tier:Math.floor(n/5)};
 }
 export function taichuDropChance(enemy) {
-  return enemy.type === 'boss' ? .0035 : enemy.elite ? .0008 : .00025;
+  return enemy.type === 'boss' || enemy.abyssBoss ? .0035 : enemy.elite ? .0008 : .00025;
 }
+const gearChance = enemy => enemy.type === 'boss' || enemy.abyssBoss ? 1 : enemy.elite ? .72 : .28;
+const epicWithinGear = enemy => enemy.type === 'boss' || enemy.abyssBoss ? .18 : enemy.elite ? .09 : .025;
+export function epicDropChance(enemy, misses = 0, playerLevel = 1) {
+  const taichu = playerLevel >= TAICHU_UNLOCK_LEVEL ? taichuDropChance(enemy) : 0;
+  return (1 - taichu) * (misses >= 11 ? 1 : gearChance(enemy)) * epicWithinGear(enemy);
+}
+
 export function lootRoll(enemy,random,misses=0,playerLevel=1){
   const slots = Object.keys(GEAR_SLOTS);
   const pickSlot = () => slots[Math.min(slots.length - 1, Math.floor(random() * slots.length))];
-  if (playerLevel >= TAICHU_UNLOCK_LEVEL && random() < taichuDropChance(enemy)) {
+  const taichu = playerLevel >= TAICHU_UNLOCK_LEVEL ? taichuDropChance(enemy) : 0;
+  const multiplier = enemy.abyss ? 3 : 1;
+  if (taichu && random() < multiplier * taichu) {
     return {slot:pickSlot(), rarity:TAICHU_RARITY};
   }
-  const chance=enemy.type==='boss'?1:enemy.elite?.72:.28;
-  if(misses<11&&random()>=chance)return null;
-  const roll=random(),epic=enemy.type==='boss'?.18:enemy.elite?.09:.025,rare=enemy.type==='boss'?.34:enemy.elite?.29:.18;
+  if(misses<11&&random()>=gearChance(enemy))return null;
+  // Account for the Taichu roll that precedes the epic roll. The final odds of
+  // each category are independently tripled, including on pity kills.
+  const epic = epicWithinGear(enemy) * multiplier * (1 - taichu) / (1 - multiplier * taichu);
+  const roll=random(),rare=enemy.type==='boss'?.34:enemy.elite?.29:.18;
   return {slot:pickSlot(),rarity:roll<epic?2:roll<epic+rare?1:0};
 }
 export const cultivationCost=(id,n)=>Math.round((id==='power'?100:id==='vitality'?85:95)+n*(id==='power'?65:55));

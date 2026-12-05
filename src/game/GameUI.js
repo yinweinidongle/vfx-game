@@ -12,6 +12,7 @@ import { vitalityGrowth, spiritGrowth } from './CultivationGrowth.js';
 import { awakeningStyle } from './AwakeningConfig.js';
 import { GameGearUI,gearIcon,gearNameMarkup } from './GameGearUI.js';
 import { GEAR_RARITIES } from './GearData.js';
+import { ABYSS_BOOK } from './AbyssTickets.js';
 export class GameUI {
   constructor(game) {
     this.game = game; this.state = game.state; this.frame = 0; this.toastTimer = 0; this.regionTimer = 0; this.lastObjective = ''; this.lastHP = -1;
@@ -129,7 +130,7 @@ export class GameUI {
     const s=this.state,n=s.save.boons[id];if(n>=50)return '<div class="fervor-preview"><b>此道圆满 · 50 层</b></div>';
     if(id==='vitality'){const next=vitalityGrowth(n+1);return `<div class="fervor-preview"><b>长生 ${n} → ${n+1} 层</b><span>护罩容量 <strong>${s.vitality.capacity} → ${next.capacity}</strong></span><span>生命 <strong>${s.stats.hp} → ${s.stats.hp+35}</strong></span><small>${s.vitality.name} → ${next.name}；色阶加深，受击涟漪增强</small></div>`;}
     const next=spiritGrowth(n+1),effect=next.stage>s.spirit.stage?`✦ ${next.name}：技能形态进阶`:'能量流纹、碎光与法相齐射增强';
-    return `<div class="fervor-preview"><b>灵息 ${n} → ${n+1} 层</b><span>灵力上限 <strong>${s.stats.energyMax} → ${next.energyMax}</strong></span><span>技能威力 <strong>+${((next.damage-1)*100).toFixed(1)}%</strong></span><small>${effect}</small></div>`;
+    return `<div class="fervor-preview"><b>灵息 ${n} → ${n+1} 层</b><span>灵力上限 <strong>${s.stats.energyMax} → ${s.stats.energyMax + next.energyMax - s.spirit.energyMax}</strong></span><span>技能威力 <strong>+${((next.damage-1)*100).toFixed(1)}%</strong></span><small>${effect}</small></div>`;
   }
   fervorPreview() {
     const g=this.state.growth,n=g.stacks,next=n+1;
@@ -183,6 +184,12 @@ export class GameUI {
       this.stoneTimer = 1.5;
       this.stoneGain.textContent = '+' + this.stoneTotal.toLocaleString();
       this.stoneGain.hidden = false;
+    }
+    if(event.type==='abyssBookPickup'){
+      const toast=document.querySelector('#loot-toast');
+      toast.innerHTML=`${itemIcon(ABYSS_BOOK.icon)}<div><small>获得深渊凭证</small><strong style="color:${ABYSS_BOOK.color}">${ABYSS_BOOK.name} ×1</strong><span>持有 ${this.state.save.abyssBooks} 张</span></div>`;
+      toast.classList.add('visible');
+      this.lootTimer=4;
     }
     if(event.type==='dayNight')this.toast(event.text);
     if(event.type==='cast')this.regionTimer=0;
@@ -242,7 +249,7 @@ export class GameUI {
       const boss = this.state.realms.realm ? this.state.realms.keeper : this.state.boss, element = document.querySelector('.boss-status');
       element.hidden = !boss || boss.hp<=0;
       if(boss){
-        element.querySelector('h2').textContent=boss.name; element.querySelector('span').textContent=boss.realm?'秘境镇守':'失落的守门者';
+        element.querySelector('h2').textContent=boss.name; element.querySelector('span').textContent=boss.abyssBoss?'深渊首领':boss.realm?'秘境镇守':'失落的守门者';
         document.querySelector('#boss-fill').style.width=`${boss.hp/boss.maxHp*100}%`;
         document.querySelector('#boss-phase').textContent=boss.realm?boss.trait:['第一式 · 守界','第二式 · 星陨','终式 · 万象俱灭'][boss.phase];
       }
@@ -255,7 +262,7 @@ export class GameUI {
     for(let pass=0;pass<2;pass++)for (const e of this.state.enemies) {
       if((e===this.state.lockedTarget)!==(pass===0))continue;
       let label = this.enemyLabels.get(e.id);
-      if(e.hp<=0){if(label){label.remove();this.enemyLabels.delete(e.id);}continue;}
+      if(e.hp<=0 || e.abyssBoss){if(label){label.remove();this.enemyLabels.delete(e.id);}continue;}
       if (!label) { label = document.createElement('div'); label.className = 'enemy-label'+(e.elite?' elite-label':''); label.innerHTML = `<span>${e.elite?'◆ 精英 · ':''}${e.name} <em>Lv.${e.level}</em></span>${e.elite?`<small>${e.trait}</small>`:''}<div><i></i></div>`;if(e.elite)label.style.setProperty('--elite',e.color); document.querySelector('#damage-layer').append(label); this.enemyLabels.set(e.id,label); }
       this.project.set(e.x,heightAt(e.x,e.z)+2.45*e.scale,e.z).project(this.game.camera); const visible = e.hp > 0 && e.type !== 'boss' && Math.hypot(e.x-p.x,e.z-p.z)<18 && Math.abs(this.project.x)<1 && Math.abs(this.project.y)<1&&this.project.z<1&&this.project.z> -1;
       label.hidden = !visible; if (visible) {

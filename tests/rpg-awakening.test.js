@@ -20,7 +20,7 @@ test('G unlocks exactly at 30, old saves inherit it, and failed casts never cons
   assert.equal(s.cast(3,-28,13),false);assert.equal(s.player.energy,energy);assert.equal(s.player.cooldowns[3],0);
   s.gainXP(29*95);assert.equal(s.save.level,30);assert.equal(s.events.filter(e=>e.type==='awakeningUnlocked').length,1);
   const loaded=new GameState('ice',readSave({getItem:()=>JSON.stringify(s.save)}));assert.equal(loaded.player.cooldowns.length,SKILLS.length);assert.equal(loaded.save.level,30);
-  assert.equal(loaded.cast(3,0,0),false);assert.equal(loaded.player.energy,100);
+  assert.equal(loaded.cast(3,0,0),false);assert.equal(loaded.player.energy,loaded.stats.energyMax);
   s.player.energy=89;assert.equal(s.cast(3,-28,13),false);assert.equal(s.player.energy,89);
   s.player.energy=100;s.enemies.forEach(e=>e.spawnGrace=1);assert.equal(s.cast(3,-28,13),false);assert.equal(s.player.energy,100);
   assert.equal(s.cast(999,0,0),false);
@@ -29,10 +29,10 @@ test('G unlocks exactly at 30, old saves inherit it, and failed casts never cons
 test('all classes pay G once, keep Q/E/R timers independent, and use distinct invocation identities',()=>{
   const names=new Set(),lines=new Set(),colors=new Set();
   for(const kind of Object.keys(AWAKENING_STYLES)){
-    const s=arena(kind);assert.ok(s.cast(3,-28,13));assert.equal(s.player.energy,100-SKILLS[3].cost);assert.equal(s.player.cooldowns[3],64);assert.deepEqual(s.player.cooldowns.slice(0,3),[0,0,0]);
+    const s=arena(kind),afterCast=s.stats.energyMax-SKILLS[3].cost;assert.ok(s.cast(3,-28,13));assert.equal(s.player.energy,afterCast);assert.equal(s.player.cooldowns[3],64);assert.deepEqual(s.player.cooldowns.slice(0,3),[0,0,0]);
     assert.equal(s.cast(3,-28,13),false);assert.equal(s.cast(0,-28,13),false);assert.equal(s.attack(-28,13),false);
     const event=s.events.find(e=>e.type==='awakening');names.add(event.name);lines.add(event.line);colors.add(event.color);
-    run(s,.7);assert.ok(s.player.cooldowns[3]<64);assert.equal(s.player.energy,10);assert.equal(s.awakening.active,true);
+    run(s,.7);assert.ok(s.player.cooldowns[3]<64);assert.equal(s.player.energy,afterCast);assert.equal(s.awakening.active,true);
   }
   assert.equal(names.size,3);assert.equal(lines.size,3);assert.equal(colors.size,3);
 });

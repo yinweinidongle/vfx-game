@@ -121,6 +121,7 @@ export class GameFX {
     this.fervor.handle(event);this.shield.handle(event);this.resonance.handle(event);
     if(event.type==='revive'||event.type==='realmTravel'){this.divineAge=100;this.projectileTrails.reset();for(const slot of this.bladePool){slot.trail.reset();slot.projectile=null;slot.group.visible=false;}for(const b of this.bursts)b.alive=false;for(const p of this.shards)p.alive=false;this.melee=null;}
     if(event.type==='realmMark')this.burst(event.x,event.z,'star',1.8,16,event);
+    if(event.type==='abyssBookDrop')this.burst(event.x,event.z,'star',1.25,15,{color:event.color,radiance:1.7,tier:2});
     if(event.type==='realmImpact')this.burst(event.x,event.z,'star',.36,5,event);
     if(event.type==='attack'&&event.kind==='ice'){const p=this.state.attackSocket||this.state.player;this.burst(p.x,p.z,'arrow',.18,3);}
     if(event.type==='hit'&&event.fervor&&!event.fervorSplash)this.burst(event.x,event.z,'spirit',event.finisher?event.finishRadius:.4,event.finisher?12:3,{color:event.color,radiance:1.35,tier:event.finisher?3:0});
@@ -156,7 +157,7 @@ export class GameFX {
       if((!b.alive&&!consuming)||b.age<b.delay||b.kind==='slash'||b.fervor||(this.spiritBolts&&isSpiritBolt(b)))continue;
       this.projectileTrails.getDirection(b.id,this.motion);this.dummy.position.set(b.x,b.y,b.z);
       if((b.kind==='frost'||b.kind==='arrow')&&arrowHeads<this.arrowHeads.length){const root=this.arrowHeads[arrowHeads++];root.visible=true;root.position.copy(this.dummy.position);root.quaternion.setFromUnitVectors(this.zAxis,this.motion);root.scale.setScalar(b.scale);root.userData.energy.tint.value.set(b.color);root.userData.energy.power.value=Math.min(1.5,b.radiance);root.userData.energy.rank.value=b.tier;root.userData.energy.spirit.value=b.spiritLevel/50;root.userData.energy.time.value=t;if(consuming){root.position.addScaledVector(this.motion,drain*2);root.scale.z*=Math.max(.001,1-drain/.075);}}
-      else {const size=b.owner==='enemy'?.075:.045;this.dummy.quaternion.setFromUnitVectors(this.yAxis,this.motion);this.dummy.scale.set(size,size*2.6,size*.6);this.dummy.updateMatrix();this.heads.setMatrixAt(heads,this.dummy.matrix);this.color.set(b.owner==='enemy'?PALETTE.enemy:b.color).multiplyScalar(Math.min(1.8,b.radiance));this.color.toArray(this.headColors,heads++*3);}
+      else {const size=b.owner==='enemy'?.075*b.scale:.045;this.dummy.quaternion.setFromUnitVectors(this.yAxis,this.motion);this.dummy.scale.set(size,size*2.6,size*.6);this.dummy.updateMatrix();this.heads.setMatrixAt(heads,this.dummy.matrix);this.color.set(b.color).multiplyScalar(Math.min(1.8,b.radiance));this.color.toArray(this.headColors,heads++*3);}
     }
     for(const slot of this.bladePool){
       const b=slot.projectile;if(!b){slot.group.visible=false;continue;}

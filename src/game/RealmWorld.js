@@ -13,7 +13,7 @@ const materialsOf=root=>{
 };
 
 function basaltCoast(realm,scenery) {
-  const palettes={tide:['#477777','#739991','#9fb8a6'],forge:['#4d3a40','#70514b','#96674e'],stars:['#524962','#716480','#9286a4']};
+  const palettes={tide:['#477777','#739991','#9fb8a6'],forge:['#4d3a40','#70514b','#96674e'],stars:['#524962','#716480','#9286a4'],abyss:['#281e39','#48344e','#745072']};
   const colors=palettes[realm.id];
   const positions=[],tints=[];
   for(let index=0;index<112;index++){
@@ -155,6 +155,35 @@ function starScenery(sculpt,realm,orbitAssembly) {
   }
 }
 
+function abyssScenery(sculpt, realm, orbit) {
+  const obsidian='#34293f', basalt='#68506a', gilding='#ab6d91', hot='#ff8abe';
+  for (const [x,z] of [[-14,-3],[14,-3]]) {
+    const ground=heightAt(x+realm.x,z+realm.z);
+    sculpt.column([x,ground+.15,z],1.25,1.58,.45,6,obsidian);
+    for (let i=0;i<5;i++) {
+      const a=i*Math.PI*.4, y=1.2+(i%3)*.64;
+      sculpt.facet([x+Math.cos(a)*.68,ground+y,z+Math.sin(a)*.68],[.46,y,.40],i%2?basalt:obsidian,[.24,a,.19]);
+      sculpt.rod([x,ground+.23,z],[x+Math.cos(a)*.85,ground+y*1.76,z+Math.sin(a)*.85],.054,.008,hot,1.35);
+    }
+  }
+  for (let i=0;i<34;i++) {
+    const a=i*2.39996, depth=i%5;
+    const x=Math.cos(a)*(20+depth*2),z=Math.sin(a)*(22+depth*2);
+    const h=1.3+depth*.88+(i%3)*.3;
+    sculpt.facet([x,-1.2+(i%3)*.42,z],[1.2,h,1.3],i%3?obsidian:basalt,[.15,a,.31]);
+  }
+  const [x,z]=realm.landmark;
+  for (let i=0;i<12;i++) {
+    const a=i*Math.PI/6, px=x+Math.cos(a)*3, py=4.65+Math.sin(a)*3.5;
+    sculpt.facet([px,py,z],[.46,1.05,.52],i%3?obsidian:gilding,[.15,i*.51,a]);
+  }
+  for (const [radius, tilt, offset] of [[2.18,.28,.12],[1.86,1.13,.42],[1.31,-.35,.28]]) {
+    orbit.ring([0,0,0],radius,.029,gilding,[tilt,offset,0],1.6,Math.PI*1.42);
+    orbit.facet([radius,0,0],[.09,.22,.11],hot,[.12,.31,.46],2.15);
+  }
+  orbit.facet([0,0,0],[.27,1.12,.33],hot,[.12,.4,.16],2.75);
+}
+
 function landingMark(group,point,realm,materials,isExit) {
   const build=new Sculpture(), tint=isExit?'#dac797':realm.color;
   build.column([0,.08,0],isExit?1.32:1.03,isExit?1.45:1.13,.16,realm.id==='forge'?8:24,realm.ink);
@@ -251,7 +280,8 @@ export class RealmWorld {
     makeRealmTerrain(root,realm,this.clock,this.night);basaltCoast(realm,sculpt);
     if(realm.id==='tide')tideScenery(sculpt,realm);
     else if(realm.id==='forge')forgeScenery(sculpt,realm);
-    else starScenery(sculpt,realm,armillary);
+    else if(realm.id==='stars')starScenery(sculpt,realm,armillary);
+    else abyssScenery(sculpt,realm,armillary);
     sculpt.build(root,materials);
     const orbit=armillary.build(root,materials);orbit.position.set(realm.landmark[0],5.25,realm.landmark[1]);
     landingMark(root,realm.entry,realm,materials,true);

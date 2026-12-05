@@ -1,0 +1,146 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { GameState, readSave } from '../src/game/GameState.js';
+import { ENCOUNTERS, SAVE_KEY, distance, isLand } from '../src/game/GameData.js';
+import { GameNavigation } from '../src/game/GameNavigation.js';
+import { ABYSS_REALM } from '../src/game/RealmData.js';
+import { ABYSS_BOOK, ABYSS_ENTRY_COST, buyAbyssBooks, dropAbyssBook } from '../src/game/AbyssTickets.js';
+import { epicDropChance, lootRoll, taichuDropChance, TAICHU_RARITY } from '../src/game/GearData.js';
+import { experienceToNext } from '../src/game/Progression.js';
+
+const idle = {dx:0,dz:0};
+const tick = (state, seconds) => {
+  for(let i=0;i<seconds*60;i++) state.update(1/60,idle);
+};
+const newSlot = () => {
+  let value;
+  return {getItem:()=>value, setItem:(_,data)=>{value=data;}};
+};
+const storeAndLoad = (state, slot=newSlot()) => {
+  assert.ok(state.write(slot));
+  return new GameState(state.kind,readSave(slot));
+};
+const leaveDock = state => {
+  state.player.z -= 4;
+  tick(state, .2);
+};
+
+test('level 110 and later cycles grow enemy numbers, level, hit points, armor and silhouette on engagement', () => {
+  const start = (level, cycle) => {
+    const state=new GameState();
+    state.save.level=level;
+    state.save.challenge=cycle;
+    state.recalculate();
+    state.spawn(ENCOUNTERS[0]);
+    return state;
+  };
+  const novice=start(1,0), veteran=start(110,0), reborn=start(110,5);
+  assert.ok(veteran.enemies.length > novice.enemies.length && reborn.enemies.length > veteran.enemies.length);
+  assert.ok(veteran.enemies[0].level >= 105);
+  for(const key of ['level','maxHp','defense','damage','scale']) {
+    assert.ok(veteran.enemies[0][key] > novice.enemies[0][key],key);
+  }
+  assert.ok(reborn.enemies[0].defense > veteran.enemies[0].defense);
+  assert.notEqual(veteran.enemies[0].color,novice.enemies[0].color);
+  const hp=veteran.enemies[0].hp;
+  veteran.gainXP(experienceToNext(110));
+  assert.equal(veteran.enemies[0].hp,hp);
+  for(const key of ['hp','defense','energyMax','regen']) assert.ok(veteran.stats[key] > novice.stats[key],key);
+  const before=veteran.player.hp;
+  veteran.hurt(100);
+  assert.ok(veteran.player.hp > before-100);
+});
+
+test('a paid entry, a partial wave and a cleared boss survive saves without another entry charge', () => {
+  let state = new GameState();
+  state.save.gold=50001;
+  assert.equal(state.realms.enter('abyss'),false);
+  assert.equal(buyAbyssBooks(state,2),false);
+  assert.equal(buyAbyssBooks(state,ABYSS_ENTRY_COST),true);
+  assert.equal(state.save.gold,1);
+  assert.equal(state.realms.enter('abyss'),false,'the level gate still applies');
+  state.save.level=110;
+  state.recalculate();
+  assert.equal(state.realms.enter('abyss'),true);
+  assert.equal(state.save.abyssBooks,0);
+  assert.equal(state.realms.enter('abyss'),false);
+  tick(state,1);
+  assert.equal(state.enemies.length,0,'the dock is safe');
+  const path = new GameNavigation(state).find(state.player.x,state.player.z,ABYSS_REALM.altar.x,ABYSS_REALM.altar.z);
+  assert.ok(path?.length);
+  leaveDock(state);
+  const initial=state.enemies.length,health=state.enemies[0].hp,armor=state.enemies[0].defense;
+  assert.ok(initial>=6);
+  assert.ok(state.enemies.every(e=>e.elite && e.abyss && !e.keeper && isLand(e.x,e.z,1)));
+  state.hit(state.enemies[0], 1e12, 'slash');
+  state = storeAndLoad(state);
+  assert.equal(state.save.abyssBooks,0);
+  leaveDock(state);
+  assert.equal(state.enemies.length,initial-1);
+  for(const enemy of [...state.enemies]) state.hit(enemy,1e12,'slash');
+  tick(state,1.7);
+  assert.equal(state.realms.keeper,null);
+  assert.equal(state.enemies.filter(e=>e.hp>0).length,initial);
+  for(const enemy of [...state.enemies]) state.hit(enemy,1e12,'slash');
+  tick(state,1.7);
+  const keeper=state.realms.keeper;
+  assert.ok(keeper.abyssBoss && keeper.hp>health && keeper.defense>armor && keeper.range>=18);
+  keeper.targetX=state.player.x;keeper.targetZ=state.player.z;
+  state.realms.attack(keeper, keeper.damage);
+  assert.ok(state.projectiles.filter(shot=>shot.alive&&shot.owner==='enemy').length>=7);
+  assert.equal(state.realms.strikes.filter(strike=>strike.active&&strike.kind==='line').length,2);
+  state.hit(keeper,1e12,'slash');
+  assert.ok(state.realms.progress.finished);
+  assert.equal(state.projectiles.some(shot=>shot.alive&&shot.owner==='enemy'),false);
+  const cleared=storeAndLoad(state);
+  assert.equal(cleared.realms.progress.wins.abyss,1);
+  leaveDock(cleared);
+  assert.equal(cleared.enemies.length,0);
+  assert.ok(cleared.realms.leave());
+  assert.equal(cleared.realms.progress.abyss,null);
+});
+
+test('book rolls match the normal epic odds, retain a separate ground item and bank on reincarnation', () => {
+  const state=new GameState(), normal={x:state.player.x,z:state.player.z};
+  state.save.level=50;
+  state.random=()=>0;
+  dropAbyssBook(state,normal,0);
+  assert.equal(state.drops.length,0);
+  state.save.level=ABYSS_BOOK.level;
+  state.random=()=>epicDropChance(normal,0,state.save.level);
+  dropAbyssBook(state,normal,0);
+  assert.equal(state.drops.length,0);
+  state.random=()=>epicDropChance(normal,0,state.save.level)-1e-9;
+  dropAbyssBook(state,normal,0);
+  const restored=storeAndLoad(state);
+  assert.equal(restored.drops.filter(drop=>drop.abyssBook).length,1);
+  restored.save.won=true;
+  const next=restored.nextCycle();
+  assert.equal(next.save.abyssBooks,1);
+  assert.equal(next.drops.some(drop=>drop.abyssBook),false);
+  next.player.x=ENCOUNTERS[0].x;next.player.z=ENCOUNTERS[0].z+6;
+  tick(next,.9);
+  const enemy=next.aimTarget(ENCOUNTERS[0].x,ENCOUNTERS[0].z,24);
+  assert.ok(enemy && distance(enemy,next.player)<24);
+  assert.ok(next.attack(enemy.x,enemy.z));
+  assert.ok(next.cast(0,enemy.x,enemy.z));
+  tick(next,.6);
+  assert.ok(next.events.some(event=>event.type==='hit'));
+});
+
+test('abyss loot triples the marginal epic and Taichu chances even with pity', () => {
+  for(const enemy of [{elite:true,abyss:true},{elite:true,abyss:true,abyssBoss:true}]) {
+    for(const misses of [0,11]) {
+      const roll = (taichu, grade) => {
+        const numbers=misses>=11 ? [taichu,grade,.5] : [taichu,0,grade,.5];
+        return lootRoll(enemy,()=>numbers.shift(),misses,51);
+      };
+      const taichu = taichuDropChance(enemy) * 3;
+      const gearChance = misses>=11 || enemy.abyssBoss ? 1 : .72;
+      const epic = epicDropChance(enemy,misses,51)*3/(gearChance*(1-taichu));
+      assert.equal(roll(taichu-1e-8,.99).rarity,TAICHU_RARITY);
+      assert.equal(roll(taichu,epic-1e-8).rarity,2);
+      assert.equal(roll(taichu,epic+1e-8).rarity,1);
+    }
+  }
+});

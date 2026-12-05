@@ -1,11 +1,14 @@
 import { INTERACTABLES, distance, isLand } from './GameData.js';
-import { REALMS, REALM_BY_ID, REALM_ENEMIES, realmReward } from './RealmData.js';
+import { REALM_LOCATIONS, REALM_BY_ID, REALM_ENEMIES, realmReward } from './RealmData.js';
 import { createEncounterEnemy, encounterProfile } from './EncounterDirector.js';
 
-export function readRealmProgress(raw) {
-  const active = REALMS.find(realm => realm.id === raw?.active)?.id || null;
+import { ABYSS_BOOK, ABYSS_ENTRY_COST, collectAbyssBook } from './AbyssTickets.js';
+import { AbyssRun, readAbyssRun } from './AbyssRun.js';
+
+export function readRealmProgress(raw, playerLevel) {
+  const active = REALM_LOCATIONS.find(realm => realm.id === raw?.active)?.id || null;
   const marks = {}, wins = {};
-  for (const realm of REALMS) {
+  for (const realm of REALM_LOCATIONS) {
     const limit = (1 << realm.nodes.length) - 1;
     const bits = raw?.marks?.[realm.id];
     let value = Number.isSafeInteger(bits) && bits>=0 && bits<=limit ? bits : 0;
@@ -13,7 +16,8 @@ export function readRealmProgress(raw) {
     marks[realm.id] = value;
     wins[realm.id] = Number.isSafeInteger(raw?.wins?.[realm.id]) ? Math.max(0, raw.wins[realm.id]) : 0;
   }
-  return {active, marks, wins, finished:!!active && wins[active] > 0 && raw?.finished === true};
+  return {active, marks, wins, finished:!!active && wins[active] > 0 && raw?.finished === true,
+    abyss:active==='abyss' ? readAbyssRun(raw.abyss, playerLevel) : null};
 }
 
 export function insideRealmStrike(strike, point) {
@@ -30,9 +34,10 @@ export function insideRealmStrike(strike, point) {
 export class RealmJourney {
   constructor(state) {
     this.state = state;
-    this.progress = state.save.realms = readRealmProgress(state.save.realms);
+    this.progress = state.save.realms = readRealmProgress(state.save.realms, state.save.level);
     this.realm = REALM_BY_ID[this.progress.active] || null;
     this.strikes = Array.from({length:24}, () => ({active:false}));
+    this.abyss = this.realm?.id==='abyss' ? new AbyssRun(this) : null;
     this.resetVisit();
     if (this.realm) this.arrive(this.realm.arrival, false);
   }
@@ -44,13 +49,14 @@ export class RealmJourney {
     this.charge = 0;
     this.charging = -1;
     this.keeper = null;
+    this.profile = null;
     this.guideCamp = null;
     for (const strike of this.strikes) strike.active = false;
   }
 
   arrive(point, notify=true) {
     const state = this.state, player = state.player;
-    Object.assign(player,{x:point.x,z:point.z,yaw:Math.PI,dash:0,vx:0,vz:0,action:'idle',actionTime:0,combat:0,invulnerable:1.25});
+    Object.assign(player,{x:point.x,z:point.z,yaw:Math.PI,dash:0,vx:0,vz:0,action:'idle',actionTime:0,attackCooldown:0,combat:0,invulnerable:1.25});
     state.nearby = null;
     state.lockedTarget = null;
     state.attackSocket = null;
@@ -64,14 +70,21 @@ export class RealmJourney {
   }
 
   enter(id) {
-    const realm = REALMS.find(def => def.id === id), state = this.state;
+    const realm = REALM_LOCATIONS.find(def => def.id === id), state = this.state;
     if (!realm || this.realm || state.dead || state.awakening.active || state.pendingBoons || !state.gear.canTrade()) return false;
+    const abyss = id === 'abyss';
+    if (abyss && (state.save.level < ABYSS_BOOK.level || state.save.abyssBooks < ABYSS_ENTRY_COST)) return false;
     const camp = INTERACTABLES.find(site => site.type === 'camp' && distance(site,state.player)<5);
     state.save.checkpoint = camp.id;
     this.resetVisit();
     this.realm = realm;
     this.progress.active = id;
     this.progress.finished = false;
+    if (abyss) {
+      state.save.abyssBooks -= ABYSS_ENTRY_COST;
+      this.progress.abyss = readAbyssRun(null, state.save.level);
+      this.abyss = new AbyssRun(this);
+    }
     this.arrive(realm.arrival);
     return true;
   }
@@ -82,6 +95,7 @@ export class RealmJourney {
     for (const drop of state.drops) {
       if (!drop.alive || Math.abs(drop.x-realm.x)>30 || Math.abs(drop.z-realm.z)>30) continue;
       if (drop.stones) state.collectStones(drop,true);
+      else if (drop.abyssBook) collectAbyssBook(state,drop,true);
       else {
         drop.alive = false;
         if (drop.gear) state.gear.grant(drop.gear,false);
@@ -91,6 +105,7 @@ export class RealmJourney {
     this.retireEnemies();
     this.realm = null;
     this.progress.active = null;
+    this.progress.abyss = this.abyss = null;
     this.progress.finished = false;
     const camp = INTERACTABLES.find(site => site.id === state.save.checkpoint);
     this.resetVisit();
@@ -107,6 +122,7 @@ export class RealmJourney {
     if (!this.realm) return;
     this.retireEnemies();
     this.resetVisit();
+    if (this.abyss) this.abyss = new AbyssRun(this);
     this.arrive(this.realm.arrival);
   }
 
@@ -137,6 +153,7 @@ export class RealmJourney {
     if (!this.realm) return null;
     const realm = this.realm;
     if (this.progress.finished) return {...realm.entry,title:realm.name+' · 已通关',text:'返回渡口按 F，或从「秘境」直接回灯台'};
+    if (this.abyss) return this.abyss.objective();
     if (this.allMarked) {
       const target=this.keeper||realm.altar;
       return {x:target.x,z:target.z,title:realm.name+' · 镇守现身',text:this.keeper?.trait || realm.tactic};
@@ -168,11 +185,12 @@ export class RealmJourney {
       text:this.allMarked?'机关已解 · '+REALM_ENEMIES[realm.keeper].name+'现身':node.name+'已'+(realm.id==='forge'?'熄灭':realm.id==='tide'?'归潮':'点亮')});
   }
 
-  spawn(type, point, index) {
+  spawn(type, point, index, profile) {
     const state=this.state, realm=this.realm;
-    const profile=encounterProfile({level:realm.level},state.save.challenge);
+    profile ??= this.profile ||= encounterProfile(realm, state.save.challenge, state.save.level);
     const enemy=createEncounterEnemy(type,point,profile,realm.id,state.enemies.length,index+1);
     enemy.realm=realm.id;
+    if (this.abyss) enemy.abyss = true;
     enemy.node=index;
     if(enemy.keeper) enemy.timer=0;
     state.enemies.push(enemy);
@@ -187,7 +205,9 @@ export class RealmJourney {
       if(distance(state.player,realm.arrival)<3) return;
       this.started=true;
     }
-    if(this.allMarked) {
+    if(this.abyss) {
+      this.abyss.update(dt);
+    } else if(this.allMarked) {
       if(!this.keeper) {
         this.keeper=this.spawn(realm.keeper,realm.altar,-1);
         state.emit('toast',{text:this.keeper.name+' · '+this.keeper.trait});
@@ -202,6 +222,7 @@ export class RealmJourney {
         this.spawn(realm.minion,{x:node.x-1.6,z:node.z-2.3},index);
         if(realm.id==='forge') this.spawn('furnaceHeart',node,index);
         if(realm.id==='tide' && index===1) this.spawn('skate',{x:node.x+2.4,z:node.z-1.2},index);
+        for (let i=0;i<this.profile.rank;i++) this.spawn(realm.minion,{x:node.x+2.5+i*.7,z:node.z+2.4-i*1.6},index);
       }
       if(realm.id==='tide'){
         const inside=distance(state.player,realm.nodes[target])<2.45;
@@ -234,6 +255,7 @@ export class RealmJourney {
   }
 
   attack(enemy, damage) {
+    if (this.abyss) { this.abyss.attack(enemy, damage); return; }
     const yaw=Math.atan2(enemy.targetX-enemy.x,enemy.targetZ-enemy.z), x=enemy.targetX, z=enemy.targetZ;
     if(enemy.family==='ray' || enemy.family==='core'){
       const core=enemy.family==='core';
@@ -261,14 +283,22 @@ export class RealmJourney {
 
   onDeath(enemy) {
     if(!this.realm || enemy.realm!==this.realm.id || this.progress.finished) return;
+    if (this.abyss) { this.abyss.onDeath(enemy); return; }
     if(enemy.family==='core') this.mark(enemy.node);
-    if(!enemy.keeper) return;
+    if(enemy.keeper) this.complete();
+  }
+
+  complete() {
     const realm=this.realm, first=this.progress.wins[realm.id]===0, state=this.state;
     const {gold,xp}=realmReward(realm,first,state.save.challenge);
     this.progress.finished=true;
     this.progress.wins[realm.id]++;
     this.progress.marks[realm.id]=0;
     for(const strike of this.strikes) strike.active=false;
+    for (const shot of state.projectiles) if (shot.alive && shot.owner==='enemy') {
+      shot.alive=false;
+      shot.retiredAt=state.time;
+    }
     for(const enemy of state.enemies.slice(this.enemyStart)) if(enemy.hp>0){
       enemy.hp=0;enemy.state='dead';state.emit('death',{enemy});
     }

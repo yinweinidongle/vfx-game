@@ -22,6 +22,16 @@ const groundPatterns = {
     float angle=atan(p.y,p.x);float notch=step(.65,cos(angle*36.))*(1.-smoothstep(.19,.35,engrave));
     base+=vec3(.28,.21,.13)*(ring*.56+notch*.38)*(1.-smoothstep(13.,18.,radial));
     base+=vec3(.25,.2,.48)*pow(max(0.,sin(q.x*2.+q.y+n*5.+uTime*.27)),22.)*.24;`,
+  abyss:`float grain=fnoise(p*.55);
+    vec2 slab=p*.42+vec2(fnoise(p*.35-5.),fnoise(p*.3+4.))*.5;
+    float gap=cellEdge(slab);
+    float crack=1.-smoothstep(.008,.045,gap);
+    float current=smoothstep(.41,.70,fnoise(p*.18+vec2(4.6,3.)));
+    vec3 base=mix(vec3(.073,.052,.098),vec3(.235,.142,.243),grain);
+    base*=.75+.25*smoothstep(.012,.07,gap);
+    float compass=abs(fract((length(p)+.23)/4.)-.5)*4.;
+    base+=vec3(.24,.14,.24)*(1.-smoothstep(.015,.065,compass))*.45;
+    vec3 fractureEmission=vec3(1.06,.20,.61)*crack*current*(.68+.25*sin(uTime*1.25-p.y*.26));`,
 };
 const noise=`
 float rhash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -56,6 +66,9 @@ const backgrounds = {
   stars:`float nebula=fnoise(p*.065+vec2(uTime*.005,0.));vec2 tile=p*1.2;float star=rhash(floor(tile));
     float spark=(1.-smoothstep(.017,.08,length(fract(tile)-vec2(.5))))*step(.86,star);
     vec3 color=mix(vec3(.017,.026,.072),vec3(.165,.102,.25),smoothstep(.25,.8,nebula))+spark*vec3(.82,.73,1.15)*(.7+.22*sin(uTime+star*24.));`,
+  abyss:`float mist=fnoise(p*.091+vec2(.015,-.024)*uTime);
+    float ribbon=exp(-28.*abs(mist-.51));
+    vec3 color=mix(vec3(.025,.013,.044),vec3(.147,.044,.168),mist)+vec3(.185,.046,.123)*ribbon;`,
 };
 export function makeRealmTerrain(group,realm,clock,night) {
   const material=new T.MeshStandardMaterial({roughness:realm.id==='tide'?.48:.75,metalness:realm.id==='stars'?.22:.08});
@@ -63,14 +76,14 @@ export function makeRealmTerrain(group,realm,clock,night) {
   fallback.needsUpdate=true;
   const painting={value:fallback}, paintWeight={value:0};
   let disposed=false;
-  const albedo=new T.TextureLoader().load(`${import.meta.env.BASE_URL}game/art/realms/${realm.id}-floor.webp`,texture=>{
+  const albedo=realm.id==='abyss' ? null : new T.TextureLoader().load(`${import.meta.env.BASE_URL}game/art/realms/${realm.id}-floor.webp`,texture=>{
     if(disposed)return;
     texture.colorSpace=T.SRGBColorSpace;
     texture.anisotropy=4;
     painting.value=texture;
     paintWeight.value=realm.id==='tide'?.78:.85;
   });
-  material.addEventListener('dispose',()=>{disposed=true;albedo.dispose();fallback.dispose();});
+  material.addEventListener('dispose',()=>{disposed=true;albedo?.dispose();fallback.dispose();});
   material.onBeforeCompile=shader=>{
     shader.uniforms.uTime=clock;
     shader.uniforms.uPainting=painting;shader.uniforms.uPaintWeight=paintWeight;
@@ -81,6 +94,8 @@ export function makeRealmTerrain(group,realm,clock,night) {
       vec3 pigment=texture2D(uPainting,vPaintUV).rgb;
       vec3 surface=mix(base,base*.40+pigment*.96,uPaintWeight);
       diffuseColor.rgb=surface*(.97+rnoise(p*18.)*.06)*(1.-.16*smoothstep(.92,1.,vEdge));`);
+    if (realm.id==='abyss') shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=fractureEmission;');
   };
   material.customProgramCacheKey=()=>'realm-floor-'+realm.id;
   const ground=new T.Mesh(floorGeometry(realm),material);ground.receiveShadow=true;group.add(ground);

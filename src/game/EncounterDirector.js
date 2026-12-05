@@ -4,25 +4,33 @@ import { ENCOUNTERS, ENEMY_TYPES, distance, isLand, zoneAt, clamp } from './Game
 export const MAX_ACTIVE_ENEMIES = 18;
 const HEALTH = [1, 1.25, 1.65, 2.25, 2.9, 3.7, 4.6, 5.7, 7];
 
-/** Authored regional difficulty: never scales in response to buying an upgrade. */
-export function encounterProfile(encounter, challenge = 0) {
+/** Snapshot on engagement so a level-up never refills an enemy mid-fight. */
+export function encounterProfile(encounter, challenge = 0, playerLevel = 1) {
   const step = clamp((encounter.level || 1) - 1, 0, 8), cycle = Math.max(0, Math.floor(challenge));
   const late = Math.max(0, cycle - 4);
+  const baseLevel = step + 1 + cycle * 2;
+  const learned = Math.max(0, playerLevel - 10);
+  const growth = learned + Math.min(5, Math.floor(learned / 3));
   return {
-    level: step + 1 + cycle * 2,
-    health: HEALTH[step] * (1 + cycle * .42 + cycle * cycle * .07),
-    damage: (1 + step * .14 + step * step * .009) * (1 + cycle * .18 + late * late * .012),
-    defense: step * 3 + 7 * Math.log1p(cycle) + cycle * 1.85,
-    speed: 1 + Math.min(.18, step * .025 + cycle * .015),
-    recovery: 1 / (1 + step * .035 + Math.min(cycle, 5) * .04),
-    reward: (1 + step * .12) * (1 + cycle * .15 + late * late * .018),
+    level: baseLevel + growth,
+    health: HEALTH[step] * (1 + cycle * .42 + cycle * cycle * .07) * (1 + growth * .060 + growth ** 2 * .00042),
+    damage: (1 + step * .14 + step * step * .009) * (1 + cycle * .18 + late * late * .012) * (1 + growth * .044),
+    defense: step * 3 + 7 * Math.log1p(cycle) + cycle * 1.85 + growth * .85,
+    speed: 1 + Math.min(.30, step * .025 + cycle * .015 + growth * .0018),
+    size: 1 + Math.min(.44, (growth + 4 * cycle) * .0038),
+    rank: Math.min(3, Math.floor((growth + 5 * cycle) / 25)),
+    recovery: 1 / (1 + step * .035 + Math.min(cycle, 5) * .04 + Math.min(.16, growth * .0015)),
+    reward: (1 + step * .12) * (1 + cycle * .15 + late * late * .018) * (1 + growth * .075 + growth ** 2 * .0018),
   };
 }
 
 export function createEncounterEnemy(type, point, profile, encounter, id, ordinal = 0) {
   const spec = ENEMY_TYPES[type];
   const health = Math.round(spec.hp * profile.health * (spec.elite ? 1.35 : 1));
+  const rank = profile.rank || 0;
+  const color = rank ? ['','#d0ae79','#af91ff','#ed799c'][rank] : spec.color;
   return {...spec, x:point.x, z:point.z, id, encounter, type, level:profile.level, maxHp:health, hp:health,
+    scale:spec.scale * (profile.size || 1), rank, color,
     homeX:point.x, homeZ:point.z, damage:Math.round(spec.damage * profile.damage),
     speed:spec.speed * profile.speed,
     defense:Math.round(profile.defense * (type === 'boss' ? 1.28 : spec.elite ? 1.16 : 1)),
@@ -38,13 +46,16 @@ export class EncounterDirector {
     const s = this.state;
     if (s.started.has(encounter.id)) return;
     s.started.add(encounter.id);
+    const extra = Math.min(4, Math.floor(s.save.level / 25)) + Number(s.save.challenge >= 5);
+    const reinforcements = ['ranger','elite','caster','rangerElite','stormElite'];
     const waves = [encounter.types, ...(encounter.reinforcements || [])].map((types, wave) => {
       const result = [...types];
       if (s.save.challenge > 0) result.push(wave % 2 ? 'ranger' : 'melee');
       if (s.save.challenge > 1) result.push(wave ? 'stormElite' : 'caster');
+      for (let i=0; i<extra; i++) result.push(reinforcements[(i + wave) % reinforcements.length]);
       return result;
     });
-    const battle = { encounter, profile:encounterProfile(encounter, s.save.challenge), waves, wave: -1, nextIn: 0, requested: 0, done: false };
+    const battle = { encounter, profile:encounterProfile(encounter, s.save.challenge, s.save.level), waves, wave: -1, nextIn: 0, requested: 0, done: false };
     this.active.set(encounter.id, battle); this.deploy(battle);
     s.emit('encounter', { id: encounter.id });
   }
