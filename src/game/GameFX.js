@@ -121,7 +121,6 @@ export class GameFX {
     this.fervor.handle(event);this.shield.handle(event);this.resonance.handle(event);
     if(event.type==='revive'||event.type==='realmTravel'){this.divineAge=100;this.projectileTrails.reset();for(const slot of this.bladePool){slot.trail.reset();slot.projectile=null;slot.group.visible=false;}for(const b of this.bursts)b.alive=false;for(const p of this.shards)p.alive=false;this.melee=null;}
     if(event.type==='realmMark')this.burst(event.x,event.z,'star',1.8,16,event);
-    if(event.type==='abyssBookDrop')this.burst(event.x,event.z,'star',1.25,15,{color:event.color,radiance:1.7,tier:2});
     if(event.type==='realmImpact')this.burst(event.x,event.z,'star',.36,5,event);
     if(event.type==='attack'&&event.kind==='ice'){const p=this.state.attackSocket||this.state.player;this.burst(p.x,p.z,'arrow',.18,3);}
     if(event.type==='hit'&&event.fervor&&!event.fervorSplash)this.burst(event.x,event.z,'spirit',event.finisher?event.finishRadius:.4,event.finisher?12:3,{color:event.color,radiance:1.35,tier:event.finisher?3:0});

@@ -1,9 +1,12 @@
 import * as T from 'three';
 import { heightAt } from './GameData.js';
+import { ABYSS_BOOK } from './AbyssTickets.js';
 
 const CAPACITY = 32;
-const REACH = [1.45, 3.7, 7.6, 9.0];
-const LIFE = [.34, .55, .79, .82];
+const BOOK_TIER = 4;
+const REACH = [1.45, 3.7, 7.6, 9.0, 5.5];
+const LIFE = [.34, .55, .79, .82, .53];
+const bookPink = new T.Color(ABYSS_BOOK.color).toArray().map(value=>value.toFixed(5)).join(',');
 // Azimuth, elevation, reach, half-width, minimum quality. The foreground fan,
 // upright lance and lateral counter-stroke are deliberately different shapes.
 const RAYS = [
@@ -25,8 +28,8 @@ const declarations = `
 const palette = `
   varying vec2 vUV;
   varying float vAge, vTier, vLand, vSeed;
-  vec3 edgeColor(){return vTier>2.5?vec3(.02,.84,.62):vTier<.5?vec3(.78,.89,1.):vTier<1.5?vec3(.47,.07,1.):vec3(1.,.25,.009);}
-  vec3 heartColor(){return vTier>2.5?vec3(.65,1.,.86):vTier<.5?vec3(1.):vTier<1.5?vec3(.99,.82,1.):vec3(1.,.95,.68);}
+  vec3 edgeColor(){return vTier>3.5?vec3(${bookPink}):vTier>2.5?vec3(.02,.84,.62):vTier<.5?vec3(.78,.89,1.):vTier<1.5?vec3(.47,.07,1.):vec3(1.,.25,.009);}
+  vec3 heartColor(){return vTier>3.5?vec3(1.,.39,.62):vTier>2.5?vec3(.65,1.,.86):vTier<.5?vec3(1.):vTier<1.5?vec3(.99,.82,1.):vec3(1.,.95,.68);}
   float glint(float center,float width){float t=(vAge-center)/width;return exp(-t*t);}
   float flash(float offset){return .68+.62*glint(.11+offset,.075)+.86*glint(.49-offset,.063);}
 `;
@@ -69,7 +72,8 @@ const rayVertex = declarations + `
     float profile=(.045+.955*smoothstep(0.,.52,uv.y))*(1.-smoothstep(.63,1.,uv.y));
     float coreWidth=aShape.w*(vTier<.5?.48:vTier<1.5?.78:1.)*mix(1.,.48,smoothstep(.18,.70,vAge));
     center.xy+=side*position.x*reach*coreWidth*profile;
-    vGain=(1.-smoothstep(.16,vTier>2.5?.93:.72,vAge))*step(aGrade-.1,vTier)*mix(1.,.65,vLand);
+    float grade=vTier>3.5?2.:vTier;
+    vGain=(1.-smoothstep(.16,grade>2.5?.93:.72,vAge))*step(aGrade-.1,grade)*mix(1.,.65,vLand);
     gl_Position=projectionMatrix*center;
   }
 `;
@@ -83,7 +87,7 @@ const rayFragment = palette + `
     float twinkle=flash((fract(vSeed*.4+vUV.y*.25)-.5)*.06);
     float opacity=min(1.,vGain*(edge*.97+split*.30)*(1.-smoothstep(.84,1.,vUV.y))*mix(1.,twinkle,step(2.5,vTier)));
     if(opacity<.008) discard;
-    vec3 body=vTier>2.5?vec3(.11,2.25,1.87):vTier>1.5?vec3(2.8,1.36,.033):vTier>.5?vec3(1.65,.42,2.8):vec3(1.9,2.,2.18);
+    vec3 body=vTier>3.5?edgeColor()*4.15:vTier>2.5?vec3(.11,2.25,1.87):vTier>1.5?vec3(2.8,1.36,.033):vTier>.5?vec3(1.65,.42,2.8):vec3(1.9,2.,2.18);
     vec3 color=mix(edgeColor()*1.05,body,1.-smoothstep(.32,.84,x));
     color=mix(color,heartColor()*mix(3.3,4.9+.85*twinkle,step(2.5,vTier)),spine);
     gl_FragColor=vec4(color,opacity);
@@ -191,24 +195,26 @@ export class LootFlare {
     parent.add(...this.layers);
   }
   emit(event, drop = null) {
-    const landed = event.type === 'gearLand';
-    const tier = T.MathUtils.clamp(Math.trunc(event.rarity) || 0, 0, REACH.length - 1);
-    const nearby = this.pool.find(p => p.alive && p.landed === landed && p.age < .06 &&
+    const book = event.type==='abyssBookDrop'||event.type==='abyssBookLand';
+    const landed = event.type==='gearLand'||event.type==='abyssBookLand';
+    const tier = book ? BOOK_TIER : T.MathUtils.clamp(Math.trunc(event.rarity) || 0, 0, BOOK_TIER - 1);
+    const priority = book ? 2.5 : tier;
+    const nearby = this.pool.find(p => p.alive && p.book === book && p.landed === landed && p.age < .06 &&
       Math.hypot(p.x - event.x, p.z - event.z) < .85);
     if (nearby && nearby.tier >= tier) return;
 
     let slot = nearby || this.pool.find(p => !p.alive);
     if (!slot) {
       slot = this.pool.reduce((oldest, p) => {
-        if (p.tier !== oldest.tier) return p.tier < oldest.tier ? p : oldest;
+        if (p.priority !== oldest.priority) return p.priority < oldest.priority ? p : oldest;
         return p.age / p.life > oldest.age / oldest.life ? p : oldest;
       });
-      if (slot.tier > tier) return;
+      if (slot.priority > priority) return;
     }
     const y = landed ? heightAt(event.x, event.z) + .15 : event.y;
     const seed = ((event.lootId || 1) * .618033989 % 1) * Math.PI * 2;
     const heading = this.camera ? Math.atan2(this.camera.position.x - event.x, this.camera.position.z - event.z) : 0;
-    Object.assign(slot, {alive: true, x: event.x, y, z: event.z, tier, landed, age: 0, seed, heading,
+    Object.assign(slot, {alive: true, x: event.x, y, z: event.z, tier, priority, book, landed, age: 0, seed, heading,
       lootId:event.lootId, drop, reach: REACH[tier] * (landed ? .32 : 1), life: drop?.flight || LIFE[tier] * (landed ? .63 : 1)});
   }
 

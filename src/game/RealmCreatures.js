@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { Sculpture, realmMaterials } from './RealmSculpture.js';
+import { RealmCreatureModels } from './RealmCreatureModels.js';
 
 const teal='#187c83', jade='#5bd6b9', pearl='#d2fff1', ink='#18394d';
 const iron='#393342', copper='#ae603d', brass='#dcab6e', ember='#ff8d37';
@@ -108,8 +109,15 @@ function buildInstrument(root,materials,royal,core) {
 }
 
 export class RealmCreatures {
-  constructor() {this.templates=new Map();this.materials=realmMaterials();}
+  constructor() {
+    this.templates=new Map();
+    this.materials=realmMaterials();
+    this.models=new RealmCreatureModels();
+  }
+  load(loader, base) { return this.models.load(loader, base); }
   create(enemy) {
+    const imported = this.models.create(enemy);
+    if (imported) return imported;
     if(!this.templates.has(enemy.type)){
       const template=new T.Group();
       if(enemy.family==='ray') buildRay(template,this.materials,enemy.keeper);
@@ -144,6 +152,7 @@ export class RealmCreatures {
     const {enemy,group,model,parts}=view, family=enemy.family;
     group.position.set(enemy.x,ground,enemy.z);
     group.rotation.y+=Math.atan2(Math.sin(enemy.yaw-group.rotation.y),Math.cos(enemy.yaw-group.rotation.y))*(1-Math.exp(-dt*12));
+    if (view.importedCreature) { this.models.update(view,time,dt); return; }
     view.poseTime=(view.poseTime||0)+(enemy.frozen>0?.1:1)*dt;
     const phase=view.poseTime*(family==='scorpion'?8:3)+enemy.id*1.3;
     const wind=enemy.state==='windup'?1-Math.max(0,enemy.timer)/enemy.windup:0;
@@ -169,6 +178,7 @@ export class RealmCreatures {
     else view.light.color.setScalar(1+wind*.9);
   }
   dispose() {
+    this.models.dispose();
     for(const template of this.templates.values()) template.traverse(piece=>piece.geometry?.dispose());
     this.materials.body.dispose();this.materials.light.dispose();
   }

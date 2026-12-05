@@ -1,6 +1,6 @@
 import { createLootMotion, serializeLootMotion } from './LootMotion.js';
 import { weaponKind } from './EquipmentCatalog.js';
-import { GEAR_CAPACITY,GEAR_SLOTS,TAICHU_RARITY,gearName,lootRoll,enhancementInfo,gearSellValue,cultivationCost,shopStock } from './GearData.js';
+import { GEAR_CAPACITY,GEAR_SLOTS,EPIC_RARITY,TAICHU_RARITY,gearName,lootRoll,enhancementInfo,gearSellValue,cultivationCost,shopStock } from './GearData.js';
 import { INTERACTABLES,distance } from './GameData.js';
 
 /** All transactions validate again at execution; UI labels are never authoritative. */
@@ -96,16 +96,19 @@ export class GameGear{
     s.save.gold-=info.cost;const success=s.random()<info.chance;if(success)item.enhance++;this.changed();s.emit('gearEnhanced',{item,success,cost:info.cost});
     return {ok:true,success,level:item.enhance,cost:info.cost};
   }
+  canInheritFrom(source) {
+    return !!source && source.rarity >= EPIC_RARITY && source.enhance > 0;
+  }
   inheritanceTargets(source) {
-    if (source?.rarity !== TAICHU_RARITY || source.enhance <= 0) return [];
-    return this.state.save.gearBag.filter(target => target.rarity === TAICHU_RARITY &&
+    if (!this.canInheritFrom(source)) return [];
+    return this.state.save.gearBag.filter(target => target.rarity >= source.rarity &&
       target.slot === source.slot && target.level > source.level && target.enhance === 0);
   }
   inherit(sourceId, targetId) {
     if (!this.canTrade()) return {ok:false,reason:'请在安全的灯台附近继承。'};
     const source = this.find(sourceId), target = this.find(targetId);
     if (!this.inheritanceTargets(source).includes(target)) {
-      return {ok:false,reason:'请选择同部位的两件太初装备。承接装备等级须更高，且强化为 +0。'};
+      return {ok:false,reason:'请选择同部位的史诗或太初装备。承接装备须等级更高、品质相同或更高，且强化为 +0。'};
     }
     const rank = source.enhance;
     source.enhance = 0;

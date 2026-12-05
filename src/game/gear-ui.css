@@ -200,3 +200,8 @@ dialog.atlas-dialog { width: min(1060px, 94vw); max-width: 94vw; padding: clamp(
   background:linear-gradient(100deg,#51c5a725,#51c5a706); color:#bfeadc; border-color:#71e8b86b;
 }
 .gear-set-bonus[data-active="true"] strong { color:#afffdf; text-shadow:0 0 9px #57e2b763; }
+
+.forge-progress { position:relative; overflow:hidden; height:27px; margin-top:9px; border:1px solid #879ea388; background:#091b26; border-radius:4px; }
+.forge-progress span { position:absolute; z-index:1; inset:0; display:grid; place-items:center; color:#fff1cc; text-shadow:0 1px 5px #10131b; font-size:11px; }
+.forge-progress i { display:block; height:100%; transform-origin:left; background:linear-gradient(90deg,#456381,#a362b2 48%,#f2b06b); box-shadow:inset -2px 0 #fff0ae; animation:forge-charge var(--forge-duration,3000ms) linear both; }
+@keyframes forge-charge { from { transform:scaleX(0); } to { transform:scaleX(1); } }

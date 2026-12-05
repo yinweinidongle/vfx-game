@@ -3,7 +3,7 @@ import { TAICHU_UNLOCK_LEVEL } from './Progression.js';
 import { cleanLootMotion, createLootMotion, serializeLootMotion } from './LootMotion.js';
 import { isLand } from './GameData.js';
 
-export const ABYSS_BOOK = { name: '深渊挑战书', color: '#ff8dc8', price: 5000, icon: 7, level: TAICHU_UNLOCK_LEVEL };
+export const ABYSS_BOOK = { name: '深渊挑战书', color: '#de0065', price: 5000, icon: 7, level: TAICHU_UNLOCK_LEVEL };
 export const ABYSS_ENTRY_COST = 10;
 export const ABYSS_BOOK_DROP_CAP = 24;
 
@@ -29,7 +29,7 @@ export function dropAbyssBook(state, enemy, misses) {
   const lootId = state.save.nextLootId++;
   const motion = createLootMotion(enemy.x, enemy.z, lootId, 2);
   state.drops.push({lootId, x:enemy.x, z:enemy.z, age:0, alive:true, abyssBook:true, ...motion});
-  state.emit('abyssBookDrop', {x:enemy.x, z:enemy.z, color:ABYSS_BOOK.color});
+  state.emit('abyssBookDrop', {lootId, x:enemy.x, y:motion.y, z:enemy.z});
 }
 
 export function collectAbyssBook(state, drop, banked = false) {

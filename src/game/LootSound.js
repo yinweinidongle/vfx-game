@@ -17,12 +17,16 @@ export const FORGE_SOUNDS = {
   success: {offset: 6.60, length: .80, gain: .88},
   failure: {offset: 7.50, length: .58, gain: .72},
 };
+const FORGE_FILES = {
+  process:'strengthen_process', success:'strengthen_success', failure:'strengthen_fail',
+};
 
 export class LootSound {
   constructor(audio) {
     this.audio = audio;
     this.last = {gearDrop: {time: -Infinity, tier: -1}, gearLand: {time: -Infinity, tier: -1}};
     this.voices = new Set();
+    this.forgeBuffers = {};
   }
 
   async load(url) {
@@ -36,6 +40,17 @@ export class LootSound {
     } catch (error) {
       console.warn('掉落音色载入失败，将使用合成提示音。', error.message);
     }
+  }
+
+  async loadForge(base) {
+    const context = this.audio.context;
+    if (!context) return;
+    await Promise.allSettled(Object.entries(FORGE_FILES).map(async ([cue,file])=>{
+      const response = await fetch(`${base}${file}.mp3`);
+      if (!response.ok) return;
+      const buffer = await context.decodeAudioData(await response.arrayBuffer());
+      if (!this.audio.disposed) this.forgeBuffers[cue] = buffer;
+    }));
   }
 
   // Play the highest quality in each event batch, preferring the nearest on a tie.
@@ -110,7 +125,10 @@ export class LootSound {
     source.start(now, cue.offset, cue.length);
   }
 
-  async forge(success) {
+  forge(success) { return this.playForgeCue(success ? 'success' : 'failure'); }
+  forgeProcess() { return this.playForgeCue('process'); }
+
+  async playForgeCue(name) {
     const context = this.audio.context;
     if (!context || this.audio.disposed || context.state === 'closed') return;
     const request = this.forgeRequest = (this.forgeRequest || 0) + 1;
@@ -123,13 +141,17 @@ export class LootSound {
       previous.gain.gain.setTargetAtTime(0, context.currentTime, .007);
       previous.source.stop(context.currentTime + .025);
     }
-    if (!this.buffer) {
-      this.audio.tone(success ? 1318.5 : 196, .36, .24, 'triangle', success ? 1.33 : .69, this.audio.master);
+    const authored = this.forgeBuffers[name];
+    const legacy = FORGE_SOUNDS[name];
+    const buffer = authored || (legacy && this.buffer);
+    if (!buffer) {
+      const success = name==='success', process = name==='process';
+      this.audio.tone(process?160:success?1318.5:196, process?3:.36, .24, 'triangle', process?6:success?1.33:.69, this.audio.master);
       return;
     }
-    const cue = FORGE_SOUNDS[success ? 'success' : 'failure'];
+    const cue = authored ? {offset:0,length:authored.duration,gain:.95} : legacy;
     const source = context.createBufferSource(), gain = context.createGain();
-    source.buffer = this.buffer;
+    source.buffer = buffer;
     gain.gain.value = cue.gain;
     source.connect(gain).connect(this.audio.master);
     const voice = this.forgeVoice = {source,gain};
@@ -147,5 +169,6 @@ export class LootSound {
     this.forgeVoice?.source.stop();
     this.forgeVoice = null;
     this.buffer = null;
+    this.forgeBuffers = {};
   }
 }

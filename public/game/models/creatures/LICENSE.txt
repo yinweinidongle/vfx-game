@@ -1,0 +1,25 @@
+Animated creature models
+
+manta.glb, whale.glb
+Quaternius, Animated Fish Pack, CC0 1.0.
+https://quaternius.com/packs/animatedfish.html
+GLB conversion from https://github.com/trebeljahr/quaternius-showcase
+
+bat.glb
+Quaternius, LowPoly Animated Monsters, CC0 1.0.
+https://quaternius.itch.io/lowpoly-animated-monsters
+GLB conversion from https://github.com/ilrein/warptracker
+
+ghost.glb, demon.glb
+Quaternius, Ultimate Monsters, CC0 1.0.
+https://quaternius.com/packs/ultimatemonsters.html
+GLB conversion from https://github.com/ilrein/warptracker
+
+scorpion.glb
+Guillaume "GuieA_7" Englert, Scorpion (3D), CC BY-SA 4.0.
+https://opengameart.org/content/scorpion-3d
+Converted from .blend to GLB with the source texture, smooth normals and five
+original animation clips. The converted scorpion asset is CC BY-SA 4.0.
+https://creativecommons.org/licenses/by-sa/4.0/
+
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/

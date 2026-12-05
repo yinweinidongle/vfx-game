@@ -137,7 +137,12 @@ export class GameLootVFX{
   this.beams=new T.InstancedMesh(beamGeo,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,blending:T.AdditiveBlending,vertexShader:'attribute vec3 aTint;varying vec3 vTint;varying vec2 vUv;void main(){vTint=aTint;vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 vTint;varying vec2 vUv;void main(){float core=pow(max(0.,sin(vUv.x*3.14159)),3.);float a=pow(1.-vUv.y,2.)*(.08+core*.09);gl_FragColor=vec4(vTint*1.7,a);}'}),CAP);this.beams.count=0;this.beams.frustumCulled=false;this.group.add(this.beams);
  }
  handle(event){
-  if(event.rarity===TAICHU_RARITY){
+  if(event.type==='abyssBookDrop'){
+   this.flare.emit(event,this.state.drops.find(d=>d.lootId===event.lootId));
+  } else if(event.type==='abyssBookLand'){
+   this.flare.settle(event.lootId);
+   this.flare.emit(event);
+  } else if(event.rarity===TAICHU_RARITY){
    if(event.type==='gearDrop')this.flare.emit(event,this.state.drops.find(d=>d.lootId===event.lootId));
    if(event.type==='gearLand')this.flare.settle(event.lootId);
   } else if(event.type==='gearDrop'||event.type==='gearLand')this.flare.emit(event);

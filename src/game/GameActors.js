@@ -36,6 +36,7 @@ export class GameActors {
       fbx.loadAsync(`${base}models/kick-reaction.fbx`).then(root => { this.enemySource = root; this.prepare(root); }),
       fetch(`${base}game/models/${kind}-motion.json`).then(r => r.json()).then(data => { this.motion[kind] = data.map(c => T.AnimationClip.parse(c)); }),
       fetch(`${base}game/models/enemy-motion.json`).then(r => r.json()).then(data => { this.motion.enemy = data.map(c => T.AnimationClip.parse(c)); }),
+      this.creatures.load(gltf, base),
     ];
     for (const [id, file] of [['sword','storm-sword-v3'], ['bow','frost-bow-v2'], ['arrow','frost-arrow-v2']]) jobs.push(gltf.loadAsync(`${base}game/models/${file}.glb`).then(g => { this.assets[id] = g.scene; this.templates.push(g.scene); }));
     jobs.push(gltf.loadAsync(`${base}game/models/equipment/loot-library.glb`).then(g=>{this.lootTemplates={};for(const child of g.scene.children)this.lootTemplates[child.name]=child;this.templates.push(g.scene);}));
@@ -169,7 +170,12 @@ export class GameActors {
     this.nightEyes.update(this.enemies,this.state.time,this.state.cycle.rage);
   }
   release(v) {
-    if(v.realmCreature){v.group.removeFromParent();v.materials.forEach(material=>material.dispose());return;}
+    if(v.realmCreature){
+      v.mixer?.stopAllAction();
+      v.mixer?.uncacheRoot(v.model);
+      v.skeletons?.forEach(skeleton=>skeleton.dispose());
+      v.group.removeFromParent();v.materials.forEach(material=>material.dispose());return;
+    }
     v.archerRig?.dispose();v.insignia?.dispose();v.crown?.geometry.dispose();v.crown?.material.dispose();
     v.mixer.stopAllAction();v.mixer.uncacheRoot(v.model);v.group.removeFromParent();v.materials.forEach(m=>m.dispose());
     v.model.traverse(o=>{if(o.isSkinnedMesh)o.skeleton.dispose();});

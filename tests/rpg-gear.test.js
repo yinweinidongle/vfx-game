@@ -39,7 +39,7 @@ test('merchant transactions recheck safety, cash, sold stock and bag capacity; p
 
 test('enhancement is monotonic through +20, consumes each attempt once, and failure cannot downgrade or destroy',()=>{
  const s=new GameState();s.save.gold=100000000;const g=add(s,'weapon');s.gear.equip(g.uid);let previous=0,chance=2,stats=0;
- for(let n=0;n<20;n++){g.enhance=n;const info=enhancementInfo(g);assert.ok(info.cost>previous);assert.ok(info.chance<chance);assert.ok(gearStats(g).damage>stats);previous=info.cost;chance=info.chance;stats=gearStats(g).damage;
+ for(let n=0;n<20;n++){g.enhance=n;const info=enhancementInfo(g);assert.equal(info.waitMs,n>=10?3000:0);assert.ok(info.cost>previous);assert.ok(info.chance<chance);assert.ok(gearStats(g).damage>stats);previous=info.cost;chance=info.chance;stats=gearStats(g).damage;
   s.random=()=>0;const gold=s.save.gold,r=s.gear.enhance(g.uid);assert.equal(r.success,true);assert.equal(g.enhance,n+1);assert.equal(s.save.gold,gold-info.cost);
  }
  const gold=s.save.gold;assert.equal(s.gear.enhance(g.uid).ok,false);assert.equal(s.save.gold,gold);assert.equal(g.enhance,20);

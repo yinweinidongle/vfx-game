@@ -7,7 +7,9 @@ const squads = [
   ['abyssSentry','abyssScorpion','abyssSentry','abyssRay','abyssScorpion','abyssSentry','abyssScorpion','abyssRay'],
 ];
 const bossWave = squads.length;
-const squadSize = level => Math.min(8, 4 + Math.floor((level - ABYSS_REALM.level) / 18));
+const halfSquadSize = level => Math.min(8, 4 + Math.floor((level - ABYSS_REALM.level) / 18));
+
+const squadSize = level => halfSquadSize(level) * 2;
 
 export function readAbyssRun(raw, fallbackLevel = ABYSS_REALM.level) {
   const level = Math.max(ABYSS_REALM.level, Number.isSafeInteger(raw?.level) ? raw.level : fallbackLevel);
@@ -71,9 +73,12 @@ export class AbyssRun {
     }
     for (let i=0; i<this.size; i++) {
       if (mask & (1 << i)) continue;
-      const angle = .58 + i * (2*Math.PI/this.size) + wave * .37;
-      const radius = 8.5 + i % 2 * 2.5;
-      this.journey.spawn(squads[wave][i], {
+      const half = halfSquadSize(level), lane = i % half, outer = i >= half;
+      const sector = 2 * Math.PI / half;
+      const angle = .58 + (lane + (outer ? .5 : 0)) * sector + wave * .37;
+      const radius = (outer ? 13.9 : 8.5) + lane % 2 * (outer ? .75 : 2.5);
+      const squad = squads[wave];
+      this.journey.spawn(squad[(lane + (outer ? 3 : 0)) % squad.length], {
         x:ABYSS_REALM.x+Math.sin(angle)*radius,
         z:ABYSS_REALM.z+Math.cos(angle)*radius - 2,
       }, i, profile);

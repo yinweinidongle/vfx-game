@@ -435,7 +435,7 @@ export class GameState {
         continue;
       }
       if (d.abyssBook) {
-        advanceLoot(d, dt, p);
+        if (advanceLoot(d, dt, p)) this.emit('abyssBookLand', {lootId:d.lootId,x:d.x,y:d.y,z:d.z});
         if (d.landed && d.age > d.flight+.24 && distance(d,p)<1.2) collectAbyssBook(this,d);
         else if (d.age > 120) collectAbyssBook(this,d,true);
         continue;

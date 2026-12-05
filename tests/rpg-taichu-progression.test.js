@@ -151,7 +151,7 @@ test('Taichu inheritance moves all ranks to a higher same-slot +0 item, includin
   const alreadyForged=grant('weapon',82,3,3);
   const tooLow=grant('weapon',55,3,0);
   const epic=grant('weapon',90,2,0);
-  const mundaneSource=grant('weapon',59,2,12);
+  const mundaneSource=grant('weapon',59,1,12);
   gear.equip(target.uid);
   const attack=state.stats.damage, gold=state.save.gold;
   for (const item of [wrongSlot,alreadyForged,tooLow,epic,source]) {
@@ -176,6 +176,22 @@ test('Taichu inheritance moves all ranks to a higher same-slot +0 item, includin
   assert.equal(restored.gear.find(target.uid).enhance,10);
   assert.equal(restored.save.gearEquipped.weapon,target.uid);
   assert.ok(restored.gear.find(target.uid).locked);
+});
+
+test('epic upgrades carry forward to epic or Taichu once within the same slot', () => {
+  const state=new GameState(), gear=state.gear;
+  const grant=(level,rarity,enhance,slot='weapon')=>gear.grant({slot,level,rarity,enhance},false);
+  const source=grant(55,2,14), next=grant(62,2,0), taichu=grant(75,3,0);
+  const rare=grant(70,1,0), armor=grant(85,3,0,'armor');
+  const gold=state.save.gold;
+  assert.deepEqual(gear.inheritanceTargets(source),[next,taichu]);
+  assert.equal(gear.inherit(source.uid,rare.uid).ok,false);
+  assert.equal(gear.inherit(source.uid,armor.uid).ok,false);
+  assert.equal(gear.inherit(source.uid,next.uid).rank,14);
+  assert.equal(gear.inherit(next.uid,taichu.uid).rank,14);
+  assert.deepEqual([source.enhance,next.enhance,taichu.enhance],[0,0,14]);
+  assert.equal(state.save.gold,gold);
+  assert.equal(reload(state).gear.find(taichu.uid).enhance,14);
 });
 
 test('the Taichu flash follows a flying item but keeps its rays fixed, then gives way to the outline', async () => {

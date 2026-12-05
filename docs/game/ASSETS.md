@@ -88,3 +88,11 @@ npm run build
 ## 星炉装备与冰劫（2026-11-04）
 
 本轮新增五件 ImageGen → Seed3D 装备、对应图标与冰暴纹理图集。模型已完成约 1 万三角形/件的优化，并在游戏穿戴与巨刃技能中实际使用。见 [完整提示词、任务与优化记录](EQUIPMENT-ART.md)。
+
+## 秘境与深渊怪物
+
+镜潮渡使用 Quaternius 的动画鳐鱼和鲸。星沉天阙与裂星狱还使用其幽灵、恶魔和蝙蝠，均采用作者发布的 CC0 1.0 许可。见 [Animated Fish Pack](https://quaternius.com/packs/animatedfish.html)、[Ultimate Monsters](https://quaternius.com/packs/ultimatemonsters.html) 和 [LowPoly Animated Monsters](https://quaternius.itch.io/lowpoly-animated-monsters)。
+
+赤砂烬炉和裂星狱的蝎类模型来自 Guillaume “GuieA_7” Englert。运行版保留原贴图与五段动作，由 Blender 转存为 GLB，按 CC BY-SA 4.0 分发。见 [Scorpion (3D)](https://opengameart.org/content/scorpion-3d) 和 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。
+
+模型均随游戏本地加载，具备各关卡独立的体型和材质配色。文件来源及许可随资源附送。见 [模型许可清单](../../public/game/models/creatures/LICENSE.txt)。

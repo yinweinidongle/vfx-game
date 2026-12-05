@@ -69,7 +69,8 @@ export class RPGGame {
     this.awakeningView = new AwakeningPresentation(this);
     this.lootReveal = new TaichuReveal(this);
     await Promise.all([this.awakeningView.ready,this.audio.loadAwakening(this.state.kind),
-      this.audio.loot.load(`${import.meta.env.BASE_URL}game/audio/loot/treasure-chimes-v2.wav`)]);
+      this.audio.loot.load(`${import.meta.env.BASE_URL}game/audio/loot/treasure-chimes-v2.wav`),
+      this.audio.loot.loadForge(`${import.meta.env.BASE_URL}game/audio/forge/`)]);
     this.cameraSnap=true;this.updateCamera(0);this.world.update(0,0);this.actors.update(0);this.fx.update(0);
     progress('准备战斗演出…');
     await warmVFX(this.renderer,this.scene,this.camera,[this.fx.group,this.fx.thunder.group,this.fx.ascendant.group,
@@ -127,8 +128,12 @@ export class RPGGame {
   handleEvents() {
     const events=this.state.events.splice(0);
     this.audio.loot.handle(events,this.state.player,this.camera);
-    const taichu = events.find(e => e.type==='gearDrop' && e.rarity===TAICHU_RARITY);
+    const abyssVisit = this.state.realms.progress.abyss;
+    // Frequent Abyss drops keep their ground flare. Use the full cut-in once per visit.
+    const taichu = (!abyssVisit || this.abyssRevealed !== abyssVisit) &&
+      events.find(e => e.type==='gearDrop' && e.rarity===TAICHU_RARITY);
     if (taichu && this.lootReveal?.begin(taichu)) {
+      this.abyssRevealed = abyssVisit;
       this.accumulator = 0;
       this.ui.lootRevealTime = TAICHU_REVEAL_TIME + .13;
       this.awakeningView.root.classList.add('covered-by-loot');
@@ -226,5 +231,5 @@ export class RPGGame {
     this.input.clear();
     window.location.replace(`game.html?continue=${next.save.challenge}`);
   }
-  dispose() { if(this.ready)this.save();window.removeEventListener('storage',this.onStorageChange);cancelAnimationFrame(this.raf);this.input.dispose();this.resizeObserver.disconnect();document.removeEventListener('visibilitychange',this.onVisibility);this.lootReveal?.dispose();this.awakeningView?.dispose();this.ui?.lootLabels?.dispose();this.fx?.dispose();this.guide?.dispose();this.actors.dispose();this.daylight.dispose();this.world.dispose();this.audio.dispose();this.targetRing.geometry.dispose();this.targetRing.material.dispose();for(const pass of this.composer.passes)pass.dispose();this.composer.dispose();this.environment.dispose();this.sun.shadow.dispose();this.renderer.dispose(); }
+  dispose() { if(this.ready)this.save();window.removeEventListener('storage',this.onStorageChange);cancelAnimationFrame(this.raf);this.input.dispose();this.resizeObserver.disconnect();document.removeEventListener('visibilitychange',this.onVisibility);this.lootReveal?.dispose();this.awakeningView?.dispose();this.ui?.gearUI?.dispose();this.ui?.lootLabels?.dispose();this.fx?.dispose();this.guide?.dispose();this.actors.dispose();this.daylight.dispose();this.world.dispose();this.audio.dispose();this.targetRing.geometry.dispose();this.targetRing.material.dispose();for(const pass of this.composer.passes)pass.dispose();this.composer.dispose();this.environment.dispose();this.sun.shadow.dispose();this.renderer.dispose(); }
 }

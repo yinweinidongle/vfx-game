@@ -30,10 +30,11 @@ dialog.realm-dialog {width:min(1010px,94vw);padding:clamp(19px,3vw,39px);backgro
 .realm-abyss,.abyss-books{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;border:1px solid #a36b9766;background:linear-gradient(106deg,#392537,#201e30 68%);border-radius:8px;padding:13px 16px}
 .realm-abyss{margin-top:18px}
 .realm-abyss>div,.abyss-books>div{flex:1 1 185px}
-.realm-abyss h2,.abyss-books strong{color:#ffc4e4;margin:0;font-size:17px}
+.realm-abyss h2{color:#ffc4e4;margin:0;font-size:17px}
 .realm-abyss p{margin:5px 0;color:#d7c8db;font-size:13px}
 .realm-abyss small,.abyss-books small{display:block;color:#ccb5ce}
 .realm-abyss b,.abyss-books b{color:#ffa7d7;font-variant-numeric:tabular-nums}
 .abyss-books{margin:0 0 14px}
-.abyss-books .item-icon{width:40px;height:40px}
-[data-rarity="abyss-book"].loot-label{font-weight:650;box-shadow:0 0 13px #f3499763;text-shadow:0 0 8px #f766ae70}
+.abyss-books strong{color:var(--book-color);font-size:17px}
+.abyss-books .item-art{width:40px;height:40px}
+[data-rarity="abyss-book"].loot-label{font-weight:650;box-shadow:0 0 12px #de00657a;text-shadow:0 0 7px #de00654a}

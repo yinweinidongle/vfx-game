@@ -2,6 +2,9 @@ import { cleanLootMotion } from './LootMotion.js';
 import { equipmentProfile, TAICHU_RARITY, weaponKind } from './EquipmentCatalog.js';
 export { TAICHU_RARITY } from './EquipmentCatalog.js';
 import { TAICHU_UNLOCK_LEVEL } from './Progression.js';
+export const EPIC_RARITY = 2;
+export const ABYSS_TAICHU_CHANCE = .30;
+export const HIGH_FORGE_DELAY_MS = 3000;
 /** Persistent, renderer-independent equipment rules. Values are never read from saved descriptions. */
 export const GEAR_CAPACITY=150;
 export const GEAR_SLOTS={
@@ -54,7 +57,7 @@ export function equippedGearStats(save,equipped=save.gearEquipped){
   return total;
 }
 export function enhancementInfo(g){
-  const capped=g.enhance>=20;return {max:capped,next:Math.min(20,g.enhance+1),chance:capped?0:Math.max(.12,1-g.enhance*.046),cost:capped?0:Math.round((24+g.level*3)*GEAR_RARITIES[g.rarity].value*Math.pow(1.22,g.enhance)*(1+g.enhance*.1))};
+  const capped=g.enhance>=20;return {max:capped,next:Math.min(20,g.enhance+1),waitMs:!capped&&g.enhance>=10?HIGH_FORGE_DELAY_MS:0,chance:capped?0:Math.max(.12,1-g.enhance*.046),cost:capped?0:Math.round((24+g.level*3)*GEAR_RARITIES[g.rarity].value*Math.pow(1.22,g.enhance)*(1+g.enhance*.1))};
 }
 export const gearSellValue=g=>Math.round((15+g.level*4)*GEAR_RARITIES[g.rarity].value*(1+g.enhance*.12));
 export function enhancementStyle(level){
@@ -76,16 +79,19 @@ export function lootRoll(enemy,random,misses=0,playerLevel=1){
   const slots = Object.keys(GEAR_SLOTS);
   const pickSlot = () => slots[Math.min(slots.length - 1, Math.floor(random() * slots.length))];
   const taichu = playerLevel >= TAICHU_UNLOCK_LEVEL ? taichuDropChance(enemy) : 0;
-  const multiplier = enemy.abyss ? 3 : 1;
-  if (taichu && random() < multiplier * taichu) {
+  const boost = enemy.abyss ? 3 : 1;
+  const taichuChance = enemy.abyss && taichu ? ABYSS_TAICHU_CHANCE : taichu;
+  if (taichuChance && random() < taichuChance) {
     return {slot:pickSlot(), rarity:TAICHU_RARITY};
   }
   if(misses<11&&random()>=gearChance(enemy))return null;
-  // Account for the Taichu roll that precedes the epic roll. The final odds of
-  // each category are independently tripled, including on pity kills.
-  const epic = epicWithinGear(enemy) * multiplier * (1 - taichu) / (1 - multiplier * taichu);
-  const roll=random(),rare=enemy.type==='boss'?.34:enemy.elite?.29:.18;
-  return {slot:pickSlot(),rarity:roll<epic?2:roll<epic+rare?1:0};
+  const baseEpic = epicWithinGear(enemy);
+  // Keep the marginal epic drop chance even when the preceding Taichu roll changes.
+  const epic = baseEpic * boost * (1 - taichu) / (1 - taichuChance);
+  const baseRare = enemy.type==='boss' ? .34 : enemy.elite ? .29 : .18;
+  const rare = baseRare * (1 - epic) / (1 - baseEpic);
+  const roll = random();
+  return {slot:pickSlot(),rarity:roll<epic?EPIC_RARITY:roll<epic+rare?1:0};
 }
 export const cultivationCost=(id,n)=>Math.round((id==='power'?100:id==='vitality'?85:95)+n*(id==='power'?65:55));
 

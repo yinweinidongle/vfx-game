@@ -5,7 +5,7 @@ import { ENCOUNTERS, SAVE_KEY, distance, isLand } from '../src/game/GameData.js'
 import { GameNavigation } from '../src/game/GameNavigation.js';
 import { ABYSS_REALM } from '../src/game/RealmData.js';
 import { ABYSS_BOOK, ABYSS_ENTRY_COST, buyAbyssBooks, dropAbyssBook } from '../src/game/AbyssTickets.js';
-import { epicDropChance, lootRoll, taichuDropChance, TAICHU_RARITY } from '../src/game/GearData.js';
+import { ABYSS_TAICHU_CHANCE, epicDropChance, lootRoll, TAICHU_RARITY } from '../src/game/GearData.js';
 import { experienceToNext } from '../src/game/Progression.js';
 
 const idle = {dx:0,dz:0};
@@ -70,7 +70,7 @@ test('a paid entry, a partial wave and a cleared boss survive saves without anot
   assert.ok(path?.length);
   leaveDock(state);
   const initial=state.enemies.length,health=state.enemies[0].hp,armor=state.enemies[0].defense;
-  assert.ok(initial>=6);
+  assert.equal(initial,14);
   assert.ok(state.enemies.every(e=>e.elite && e.abyss && !e.keeper && isLand(e.x,e.z,1)));
   state.hit(state.enemies[0], 1e12, 'slash');
   state = storeAndLoad(state);
@@ -128,14 +128,15 @@ test('book rolls match the normal epic odds, retain a separate ground item and b
   assert.ok(next.events.some(event=>event.type==='hit'));
 });
 
-test('abyss loot triples the marginal epic and Taichu chances even with pity', () => {
+test('abyss loot gives an exact 30% Taichu chance and triples the marginal epic chance even with pity', () => {
   for(const enemy of [{elite:true,abyss:true},{elite:true,abyss:true,abyssBoss:true}]) {
     for(const misses of [0,11]) {
       const roll = (taichu, grade) => {
         const numbers=misses>=11 ? [taichu,grade,.5] : [taichu,0,grade,.5];
         return lootRoll(enemy,()=>numbers.shift(),misses,51);
       };
-      const taichu = taichuDropChance(enemy) * 3;
+      const taichu = ABYSS_TAICHU_CHANCE;
+      assert.equal(taichu,.30);
       const gearChance = misses>=11 || enemy.abyssBoss ? 1 : .72;
       const epic = epicDropChance(enemy,misses,51)*3/(gearChance*(1-taichu));
       assert.equal(roll(taichu-1e-8,.99).rarity,TAICHU_RARITY);
