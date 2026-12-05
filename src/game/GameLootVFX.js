@@ -3,6 +3,7 @@ import {heightAt} from './GameData.js';
 import {GEAR_RARITIES, TAICHU_RARITY} from './GearData.js';
 import {equipmentProfile} from './EquipmentCatalog.js';
 import {LootFlare} from './LootFlare.js';
+import {LootPickupVFX} from './LootPickupVFX.js';
 import {STONE_CAPACITY} from './SpiritStones.js';
 import {ABYSS_BOOK, ABYSS_BOOK_DROP_CAP} from './AbyssTickets.js';
 import {Sculpture, realmMaterials} from './RealmSculpture.js';
@@ -74,10 +75,12 @@ function groundMaterial(source, clock) {
       float contact=max(0.,vLootTint.w-2.);
       float glowing=mix(rim*(.50+gleam*.98),rim*(.54+contact*.38),landed);
       outgoingLight+=rare*vec3(.12,1.75,1.20)*glowing;
+      float pickup=max(0.,-vLootTint.w);
+      outgoingLight+=mix(vLootTint.rgb,vec3(.78,.90,1.),.29)*pickup*(rim*2.8+.30);
       #include <opaque_fragment>
     `);
  };
- material.customProgramCacheKey=()=> 'ground-equipment-v3';
+ material.customProgramCacheKey=()=> 'ground-equipment-v4';
  return material;
 }
 
@@ -110,6 +113,7 @@ function outlineMaterial() {
 export class GameLootVFX{
  constructor(scene,state,templates={},camera=null){
   this.state=state;this.camera=camera;this.group=new T.Group();scene.add(this.group);this.dummy=new T.Object3D();this.color=new T.Color();this.buckets=new Map();this.visibleDrops=[];this.flare=new LootFlare(this.group,camera);
+  this.pickup=new LootPickupVFX(this.group,camera);
   this.stones=makeStonePool();this.group.add(this.stones);
   this.books=makeBookPool();this.group.add(this.books);
   this.clock={value:0};
@@ -137,6 +141,7 @@ export class GameLootVFX{
   this.beams=new T.InstancedMesh(beamGeo,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,forceSinglePass:true,blending:T.AdditiveBlending,vertexShader:'attribute vec3 aTint;varying vec3 vTint;varying vec2 vUv;void main(){vTint=aTint;vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 vTint;varying vec2 vUv;void main(){float core=pow(max(0.,sin(vUv.x*3.14159)),3.);float a=pow(1.-vUv.y,2.)*(.08+core*.09);gl_FragColor=vec4(vTint*1.7,a);}'}),CAP);this.beams.count=0;this.beams.frustumCulled=false;this.group.add(this.beams);
  }
  handle(event){
+  this.pickup.handle(event);
   if(event.type==='abyssBookDrop'){
    this.flare.emit(event,this.state.drops.find(d=>d.lootId===event.lootId));
   } else if(event.type==='abyssBookLand'){
@@ -170,20 +175,25 @@ export class GameLootVFX{
    if(this.visibleDrops.length>=CAP)continue;
    d.modelId ||=equipmentProfile(d.gear,this.state.kind).id;const bucket=this.buckets.get(d.modelId);if(!bucket)continue;this.visibleDrops.push(d);const rarity=d.gear.rarity,flight=d.flight||.7,t=Math.min(1,d.age/flight),size=(d.gear.slot==='wings'?1.15:d.gear.slot==='weapon'?1.02:.77)*(1+rarity*.035),seed=d.seed||d.lootId*.7,clearance=bucket.clearance*size+.015;
    this.color.set(GEAR_RARITIES[rarity].color);
-   this.dummy.position.set(d.x,(d.y??heightAt(d.x,d.z)+.14)-.14+clearance,d.z);
+   const pickup=d.pickup, flightProgress=pickup?.progress??0;
+   const shrink=1-.74*flightProgress*flightProgress;
+   const point=pickup||d;
+   const offset=pickup?T.MathUtils.lerp(clearance-.14,0,Math.min(1,flightProgress*2.5)):clearance-.14;
+   this.dummy.position.set(point.x,(point.y??heightAt(d.x,d.z)+.14)+offset,point.z);
    this.dummy.rotation.set(-Math.PI/2*t+Math.sin(seed)*.7*(1-t),seed+(1-t)*Math.PI*2,Math.cos(seed)*.6*(1-t),'YXZ');
-   this.dummy.scale.setScalar(size);this.dummy.updateMatrix();
+   if(pickup){this.dummy.rotation.x+=.44*flightProgress;this.dummy.rotation.y+=pickup.age*4.7;this.dummy.rotation.z+=.84*flightProgress;}
+   this.dummy.scale.setScalar(size*shrink);this.dummy.updateMatrix();
    const taichu=rarity===TAICHU_RARITY;
-   const contact=taichu&&d.landed;
+   const contact=taichu&&d.landed&&!pickup;
    const peak=contact?1-T.MathUtils.smoothstep(d.age-flight,0,.32):0;
-   const phase=contact?2+peak:Number(taichu);
+   const phase=pickup?-(.55+rarity*.19+flightProgress*.64):contact?2+peak:Number(taichu);
    for(const mesh of bucket.parts){
     mesh.setMatrixAt(bucket.count,this.dummy.matrix);
     mesh.geometry.attributes.aLootTint.setXYZW(bucket.count,this.color.r,this.color.g,this.color.b,phase);
    }
    bucket.count++;
    if(contact)bucket.landed++;
-   if(!taichu&&t>=1&&rarity>0&&beams<CAP){
+   if(!pickup&&!taichu&&t>=1&&rarity>0&&beams<CAP){
     const h=rarity===2?1.9:1.2;
     this.dummy.position.set(d.x,heightAt(d.x,d.z)+h*.5,d.z);
     this.dummy.rotation.set(0,0,0);this.dummy.scale.set(1,h,1);this.dummy.updateMatrix();
@@ -203,6 +213,7 @@ export class GameLootVFX{
   if(books)this.books.instanceMatrix.needsUpdate=true;
   if(stones){this.stones.material.uniforms.uTime.value=this.state.time;this.stones.instanceMatrix.needsUpdate=true;}
   this.flare.update(dt,presenting);
+  this.pickup.update(this.state.drops,dt,this.clock.value);
  }
  drawStone(drop,index) {
   const size=.18+Math.min(.16,Math.log1p(drop.stones)*.025);
@@ -216,7 +227,7 @@ export class GameLootVFX{
  }
  dispose(){
   const geometries=new Set();
-  this.group.traverse(o=>{if(o.isMesh){if(o.isInstancedMesh)o.dispose();geometries.add(o.geometry);o.material.dispose();}});
+  this.group.traverse(o=>{if(o.isMesh||o.isPoints){if(o.isInstancedMesh)o.dispose();geometries.add(o.geometry);o.material.dispose();}});
   for(const geometry of geometries)geometry.dispose();
   this.group.removeFromParent();
  }

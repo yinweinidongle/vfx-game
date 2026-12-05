@@ -1,4 +1,5 @@
 import {JourneyStorage} from './JourneyStorage.js';
+import {GEAR_RARITIES} from './GearData.js';
 import { warmVFX } from './VFXWarmup.js';
 import './gear-ui.css';
 import * as T from 'three';
@@ -157,7 +158,9 @@ export class RPGGame {
         this.shake=Math.max(this.shake,e.wave===3?.16:.055);
       }
       if(e.type==='hit'&&e.element==='slash'){this.shake=Math.max(this.shake,.09);this.hitStop=.025;}
-      if(e.type==='taichuMeteorImpact')this.shake=Math.max(this.shake,.15);
+      if(e.type==='taichuMeteorImpact')this.shake=Math.max(this.shake,.24);
+      if(e.type==='gearAbsorb')this.actors.flashPickup(GEAR_RARITIES[e.rarity].color,e.rarity);
+      if(e.type==='gearAttract'||e.type==='gearFly'||e.type==='gearAbsorb')this.audio.playPickup(e);
       if(e.type==='hurt')this.shake=.16;if(e.type==='divine')this.shake=.1;
       this.fx.handle(e);
       const quietEcho=e.fervor&&(e.fervorSplash||this.state.time-(this.lastFervorSound??-1)<.09);

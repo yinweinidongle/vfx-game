@@ -391,6 +391,7 @@ export class GameState {
     for (const e of this.enemies) if (e.hp > 0) { e.x=e.homeX;e.z=e.homeZ;e.hp=e.maxHp;e.frozen=e.stagger=0;e.state = 'chase'; e.timer = 1.5; }
     for (const p of this.projectiles) p.alive = false; for (const z of this.zones) z.alive = false;
     this.haloVolley.reset();this.fervorVolley.reset();this.taichuSet.reset();this.lockedTarget=null;
+    this.gear.resetPickups();
     this.realms.revive();
     this.emit('revive');
   }
@@ -440,11 +441,11 @@ export class GameState {
         else if (d.age > 120) collectAbyssBook(this,d,true);
         continue;
       }
-      if(d.gear){if(advanceLoot(d,dt,p))this.emit('gearLand',{lootId:d.lootId,x:d.x,y:d.y,z:d.z,rarity:d.gear.rarity});}
+      if(d.gear){this.gear.updateDrop(d,dt);continue;}
       const len = distance(d, p);
-      if (!d.gear&&len < 7) { const t = Math.min(1, dt * (2 + d.age * 2)); d.x += (p.x - d.x) * t; d.z += (p.z - d.z) * t; }
-      if (len < (d.gear?1.2:.6)&&(!d.gear||d.age>(d.flight||.7)+.24)) { d.alive = false;if(d.gear){this.gear.grant(d.gear);this.gear.syncGround();}else{p.hp = Math.min(this.stats.hp, p.hp + 4); p.energy = Math.min(this.stats.energyMax, p.energy + 2);}this.emit('pickup'); }
-      if(d.alive&&d.age>(d.gear?120:20)){d.alive=false;if(d.gear){this.gear.grant(d.gear);this.gear.syncGround();}}
+      if (len < 7) { const t = Math.min(1, dt * (2 + d.age * 2)); d.x += (p.x - d.x) * t; d.z += (p.z - d.z) * t; }
+      if (len < .6) { d.alive = false;p.hp = Math.min(this.stats.hp, p.hp + 4); p.energy = Math.min(this.stats.energyMax, p.energy + 2);this.emit('pickup'); }
+      if(d.age>20)d.alive=false;
     }
     if(this.drops.length>192)this.drops=this.drops.filter(d=>d.alive);
     if(this.realms.realm){this.nearby=this.realms.interaction();return;}

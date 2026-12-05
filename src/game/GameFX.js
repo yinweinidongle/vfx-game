@@ -127,7 +127,7 @@ export class GameFX {
     if (event.type === 'hit'&&event.element!=='halo'&&event.element!=='awakening'&&event.element!=='taichu'&&!event.fervor&&!(this.spiritBolts&&event.element==='spirit'&&event.primary)) this.burst(event.x,event.z,event.element,event.element==='frost'||event.element==='slash'?1.5:.65,event.element==='arrow'?7:12,event.echo?{color:event.color,radiance:event.radiance,spiritLevel:event.spiritLevel,skillStage:event.skillStage,skillAccent:event.skillAccent,echo:true}:event);
     if(event.type==='taichuMeteorImpact'){
       this.baseLightPosition.set(event.x,heightAt(event.x,event.z)+1.65,event.z);
-      this.baseLightColor.set('#7ef2c6');this.lightAge=.28;
+      this.baseLightColor.set('#8effd5');this.lightAge=.40;
     }
     if (event.type === 'burst' || event.type === 'seal' || event.type === 'bossPhase' || event.type === 'ascend') this.burst(event.x, event.z, event.element || 'star', event.radius || 2, 20,event);
     if(event.type==='spawn'&&event.enemy.elite)this.burst(event.enemy.x,event.enemy.z,'enemy',.8,6,{color:event.enemy.color});

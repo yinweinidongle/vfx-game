@@ -18,11 +18,12 @@ export class GameAudio {
   }
   setVolume(v) { this.volume = v; gameMusic.configure(v); if (this.master) this.master.gain.setTargetAtTime(v * .34, this.context.currentTime, .1); }
   setMusicMuted(muted) { gameMusic.configure(this.volume,muted);if(!muted)gameMusic.start(); }
-  tone(freq, duration, gain = .2, type = 'sine', slide = 1, destination = this.combat) {
+  tone(freq, duration, gain = .2, type = 'sine', slide = 1, destination = this.combat, delay = 0) {
     const c = this.context; if (!c || c.state !== 'running') return;
-    const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(freq, c.currentTime); o.frequency.exponentialRampToValueAtTime(freq * slide, c.currentTime + duration);
-    g.gain.setValueAtTime(0, c.currentTime); g.gain.linearRampToValueAtTime(gain, c.currentTime + .012); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + duration);
-    o.connect(g).connect(destination); o.start(); o.stop(c.currentTime + duration + .02); o.onended = () => { o.disconnect(); g.disconnect(); };
+    const start=c.currentTime+delay;
+    const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(freq, start); o.frequency.exponentialRampToValueAtTime(freq * slide, start + duration);
+    g.gain.setValueAtTime(0, start); g.gain.linearRampToValueAtTime(gain, start + .012); g.gain.exponentialRampToValueAtTime(.001, start + duration);
+    o.connect(g).connect(destination); o.start(start); o.stop(start + duration + .02); o.onended = () => { o.disconnect(); g.disconnect(); };
   }
   sweep(duration,frequency,endFrequency,gain=.5,type='bandpass') {
     const c=this.context;if(!c||c.state!=='running')return;
@@ -30,6 +31,20 @@ export class GameAudio {
     filter.type=type;filter.Q.value=.8;filter.frequency.setValueAtTime(frequency,c.currentTime);filter.frequency.exponentialRampToValueAtTime(endFrequency,c.currentTime+duration);
     envelope.gain.setValueAtTime(0,c.currentTime);envelope.gain.linearRampToValueAtTime(gain,c.currentTime+.018);envelope.gain.exponentialRampToValueAtTime(.001,c.currentTime+duration);
     source.connect(filter).connect(envelope).connect(this.combat);source.start(0,Math.random()*.8);source.stop(c.currentTime+duration+.03);source.onended=()=>{source.disconnect();filter.disconnect();envelope.disconnect();};
+  }
+  playPickup({type,rarity}) {
+    const c=this.context;if(c?.state!=='running')return;
+    const times=this.pickupTimes??=(Object.create(null));
+    if(c.currentTime-(times[type]??-1)<.09)return;
+    times[type]=c.currentTime;
+    if(type==='gearAttract')this.tone(324+rarity*54,.15,.042,'sine',1.65);
+    else if(type==='gearFly')this.sweep(.22,780,3900+rarity*480,.48,'bandpass');
+    else {
+      const pitch=[784,880,988,1175][rarity];
+      this.tone(pitch,.23,.09,'triangle',1.01);
+      this.tone(pitch*1.5,.27,.059,'sine',1.004,this.combat,.035);
+      if(rarity>=2)this.tone(pitch*2,.32,.041,'sine',1.004,this.combat,.074);
+    }
   }
   play(type) {
     if(type==='realmMark') {this.tone(660,.36,.09,'sine',1.04);this.tone(990,.62,.055,'triangle',1.01);}
@@ -51,8 +66,8 @@ export class GameAudio {
     if (type === 'heal') for (const f of [523, 659, 784]) this.tone(f, .8, .09);
     if (type === 'burst') {this.sweep(.6,1800,90,2.2,'lowpass');this.tone(75, .45, .22, 'triangle', .3);}
     if (type === 'taichuSet') for(const f of [392,587,880,1174])this.tone(f,.74,.056,'sine',1.01);
-    if (type === 'taichuMeteorWarn') {this.tone(782,.44,.035,'sine',.72);this.sweep(.64,450,4250,1.6);}
-    if (type === 'taichuMeteorImpact') {this.sweep(.48,1650,74,3.2,'lowpass');this.tone(84,.36,.3,'triangle',.41);this.sweep(.14,4100,630,1.25,'bandpass');}
+    if (type === 'taichuMeteorWarn') {this.tone(782,.59,.038,'sine',.68);this.sweep(.78,390,4300,1.9);}
+    if (type === 'taichuMeteorImpact') {this.sweep(.69,1720,70,4.4,'lowpass');this.tone(90,.47,.28,'triangle',.41);this.tone(52,.54,.18,'sine',.75);this.sweep(.13,4900,560,1.72,'bandpass');}
   }
   async loadAwakening(kind){
     try{const response=await fetch(`${import.meta.env.BASE_URL}game/audio/awakening/${kind}-v1.mp3`);if(!response.ok)throw new Error(`HTTP ${response.status}`);const data=await response.arrayBuffer();if(!this.disposed)this.awakeningVoice=await this.context.decodeAudioData(data);}

@@ -61,6 +61,7 @@ export class RealmJourney {
     state.lockedTarget = null;
     state.attackSocket = null;
     state.haloVolley.reset(); state.fervorVolley.reset(); state.taichuSet.reset();
+    state.gear.resetPickups();
     for (const shot of state.projectiles) shot.alive = false;
     for (const area of state.zones) area.alive = false;
     if (notify) {

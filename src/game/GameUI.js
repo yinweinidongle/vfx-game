@@ -164,6 +164,21 @@ export class GameUI {
   toast(text) { const e = document.querySelector('#game-toast'); e.textContent = text; e.classList.add('visible'); this.toastTimer = 4; }
   region(zone) { document.querySelector('#region-name').textContent = zone.name; document.querySelector('#region-sub').textContent = zone.sub; document.querySelector('#region-toast').classList.add('visible'); this.regionTimer = 3.8; }
   handle(event) {
+    if(event.type==='gearAbsorb'){
+      const color=GEAR_RARITIES[event.rarity].color;
+      const button=document.querySelector('#inventory-button');
+      if(!this.pickupPulse||this.pickupPulse.currentTime>85||event.rarity>=this.pickupRank){
+        this.pickupPulse?.cancel();
+        this.pickupRank=event.rarity;
+        const motion=window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:1;
+        this.pickupPulse=button?.animate?.([
+          {transform:'scale(1)',boxShadow:`inset 0 0 8px ${color},0 0 14px ${color}`},
+          {transform:`translateX(${-2*motion}px) scale(${1+.09*motion})`,boxShadow:`inset 0 0 4px ${color},0 0 7px ${color}`,offset:.24},
+          {transform:`translateX(${motion}px) scale(${1-.02*motion})`,offset:.45},
+          {transform:'scale(1)',boxShadow:'0 0 0 transparent'},
+        ],{duration:360,easing:'ease-out'});
+      }
+    }
     if(event.type==='realmTravel'){
       const p=this.state.player, zone=zoneAt(p.x,p.z);this.region(zone);this.state.lastZone=zone.id;
       for(const [id,label]of this.enemyLabels)if(!this.state.enemies[id]){label.remove();this.enemyLabels.delete(id);}

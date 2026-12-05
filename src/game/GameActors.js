@@ -22,7 +22,15 @@ class CharacterTextureLoader extends T.TextureLoader {
 }
 
 export class GameActors {
-  constructor(scene, state) { this.scene = scene; this.state = state; this.night={value:state.cycle?.night||0};this.nightEyes=new NightEyes(scene); this.creatures=new RealmCreatures(); this.enemies = new Map(); this.templates = []; this.assets = {}; this.motion = {}; }
+  constructor(scene, state) { this.scene = scene; this.state = state; this.night={value:state.cycle?.night||0};this.nightEyes=new NightEyes(scene); this.creatures=new RealmCreatures(); this.enemies = new Map(); this.templates = []; this.assets = {}; this.motion = {};
+    this.pickupTint={value:new T.Color()};this.pickupPower={value:0};this.pickupRank=0;
+  }
+  flashPickup(color,rank) {
+    if(this.pickupPower.value>.9&&rank<this.pickupRank)return;
+    this.pickupRank=rank;
+    this.pickupTint.value.set(color).lerp(new T.Color('#ecfaff'),.30);
+    this.pickupPower.value=.95+rank*.37;
+  }
   async load(onProgress) {
     const base = import.meta.env.BASE_URL, kind = this.state.kind;
     const manager = new T.LoadingManager(),embeddedURLs=new Set();
@@ -73,9 +81,20 @@ export class GameActors {
         const c = m.clone(); c.transparent = true; c.opacity = 1; c.depthWrite = true;
         if (enemy) c.color.lerp(new T.Color(enemy.color), (enemy.elite ? .4 : .22) + (enemy.rank || 0)*.065);
         const rimTint=enemy?.elite||enemy?.rank?new T.Color(enemy.color).multiplyScalar(.45+(enemy.rank||1)*.20):enemy?new T.Color(.035,.045,.065):new T.Color(.06,.15,.19),fill=new T.Vector2(enemy ? .8 : 1.35,enemy ? .24 : .52);
-        c.onBeforeCompile=shader=>{shader.uniforms.uWorldNight=this.night;shader.uniforms.uActorRim={value:rimTint};shader.uniforms.uActorFill={value:fill};shader.fragmentShader='uniform float uWorldNight;uniform vec3 uActorRim;uniform vec2 uActorFill;\n'+shader.fragmentShader;
-          shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`float silhouette=pow(clamp(1.-abs(dot(normalize(normal),normalize(vViewPosition))),0.,1.),3.);outgoingLight=max(outgoingLight,diffuseColor.rgb*mix(uActorFill.x,uActorFill.y,uWorldNight));outgoingLight+=silhouette*uActorRim;\n#include <opaque_fragment>`);
-        };c.customProgramCacheKey=()=>'rpg-character-cycle-v2';
+        c.onBeforeCompile=shader=>{
+          shader.uniforms.uWorldNight=this.night;shader.uniforms.uActorRim={value:rimTint};shader.uniforms.uActorFill={value:fill};
+          let declarations='uniform float uWorldNight;uniform vec3 uActorRim;uniform vec2 uActorFill;\n';
+          if(!enemy){
+            shader.uniforms.uPickupTint=this.pickupTint;shader.uniforms.uPickupPower=this.pickupPower;
+            declarations+='uniform vec3 uPickupTint;uniform float uPickupPower;\n';
+          }
+          shader.fragmentShader=declarations+shader.fragmentShader.replace('#include <opaque_fragment>',`
+            float silhouette=pow(clamp(1.-abs(dot(normalize(normal),normalize(vViewPosition))),0.,1.),3.);
+            outgoingLight=max(outgoingLight,diffuseColor.rgb*mix(uActorFill.x,uActorFill.y,uWorldNight));
+            outgoingLight+=silhouette*uActorRim;
+            ${enemy ? '' : 'outgoingLight+=silhouette*uPickupTint*uPickupPower;'}
+            #include <opaque_fragment>`);
+        };c.customProgramCacheKey=()=>enemy?'rpg-character-cycle-v2':'rpg-player-pickup';
         materials.push(c); return c;
       });
       o.material = Array.isArray(o.material) ? owned : owned[0];
@@ -129,6 +148,7 @@ export class GameActors {
     if (enemy.type !== 'caster' && enemy.ability !== 'storm') this.addWeapon(view, 'sword'); this.enemies.set(enemy.id, view);
   }
   update(dt) {
+    this.pickupPower.value=Math.max(0,this.pickupPower.value-dt*7.8);
     const p = this.state.player, view = this.player;
     if (!view) return;
     if ((p.action !== 'attack' && p.action !== 'cast') || p.actionTime > .75) this.switch(view, p.action === 'run' ? 'run' : 'idle');

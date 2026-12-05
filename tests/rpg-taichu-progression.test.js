@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Box3,Matrix4,PerspectiveCamera,Scene,Vector3} from 'three';
 import {GameState, readSave} from '../src/game/GameState.js';
-import {ENCOUNTERS, SAVE_KEY} from '../src/game/GameData.js';
+import {ENCOUNTERS, SAVE_KEY, heightAt} from '../src/game/GameData.js';
 import {encounterProfile} from '../src/game/EncounterDirector.js';
 import {experienceToNext, levelsEarned, TAICHU_UNLOCK_LEVEL} from '../src/game/Progression.js';
 import {GEAR_CAPACITY, GEAR_SLOTS, TAICHU_RARITY, gearSellValue, lootRoll, shopStock, taichuDropChance} from '../src/game/GearData.js';
@@ -111,6 +111,65 @@ test('Taichu stays protected in an entirely locked full bag and through a world 
   assert.ok(item.level>=71);
   assert.equal(reloaded.gear.sell(item.uid),false);
   assert.equal(reloaded.drops.length,0);
+});
+
+test('Taichu rolls fill missing equipment families across the bag and pending pickups', () => {
+  const state = new GameState('sword');
+  state.save.level = 75;
+  state.gear.equip(state.gear.grant({slot:'armor',rarity:3,level:51,enhance:12},false).uid);
+  const enemy = {abyss:true,abyssBoss:true,level:100,x:state.player.x,z:state.player.z};
+  const families = ['boots','wings','cloak','dao','jian'];
+  state.random = () => 0;
+  for (const family of families) {
+    state.gear.drop(enemy);
+    const drop = state.drops.at(-1);
+    assert.equal(equipmentProfile(drop.gear,state.kind).family,family);
+    assert.equal(drop.gear.rarity,TAICHU_RARITY);
+  }
+  const restored = reload(state);
+  assert.deepEqual(restored.drops.map(d=>equipmentProfile(d.gear,restored.kind).family),families);
+  restored.drops[0].pickup = {flying:true};
+  restored.random = () => 0;
+  restored.gear.drop(enemy);
+  assert.equal(restored.drops.at(-1).gear.rarity,2);
+});
+
+test('gear lifts, curves toward the moving player and grants only on arrival, including after reload', () => {
+  const state = new GameState('sword');
+  state.started = new Set(ENCOUNTERS.map(e=>e.id));
+  state.random = roll(0,.5,0);
+  state.gear.drop({x:state.player.x+3,z:state.player.z});
+  const step = s => s.update(1/60,{dx:0,dz:0});
+  const drop = state.drops[0];
+  for(let i=0;!drop.pickup&&i<120;i++)step(state);
+  assert.ok(drop.landed && drop.pickup);
+  assert.equal(state.save.gearBag.length,0);
+  assert.ok(drop.pickup.y>drop.y);
+  while(!drop.pickup.flying)step(state);
+  const path = [];
+  for(let i=0;i<8;i++){
+    step(state);
+    path.push(new Vector3(drop.pickup.x,drop.pickup.y,drop.pickup.z));
+  }
+  assert.ok(path[1].distanceTo(path[0])<path[7].distanceTo(path[6]));
+  assert.ok(path[7].y>drop.y+.6);
+  assert.ok(drop.pickup.trailCount>2);
+  assert.equal(state.save.gearBag.length,0);
+  const restored = reload(state);
+  restored.started = state.started;
+  assert.equal(restored.drops[0].pickup,undefined);
+  assert.equal(restored.drops[0].x,drop.x);
+  restored.player.x-=.8;
+  for(let i=0;i<120;i++)step(restored);
+  const absorption = restored.events.filter(e=>e.type==='gearAbsorb');
+  assert.deepEqual(restored.events.filter(e=>e.type.startsWith('gear')).map(e=>e.type),
+    ['gearAttract','gearFly','gearLoot','gearAbsorb']);
+  assert.equal(absorption.length,1);
+  assert.equal(absorption[0].x,restored.player.x);
+  assert.equal(absorption[0].z,restored.player.z);
+  assert.equal(absorption[0].y,heightAt(restored.player.x,restored.player.z)+1.24);
+  assert.equal(restored.save.gearBag.length,1);
+  assert.equal(reload(restored).drops.length,0);
 });
 
 test('selling a batch retests protection at commit and credits distinct still eligible items only once', () => {
@@ -287,6 +346,7 @@ test('a proc damages enemies once at the visible impact location, and is cleared
   assert.ok(s.attack(target.x,target.z));
   s.random=()=>.99;
   const meteor=s.taichuSet.events.find(e=>e.active);
+  assert.ok(meteor.radius>1.3&&meteor.start.y-meteor.groundY>17);
   assert.deepEqual([meteor.end.x,meteor.end.z],[target.x,target.z]);
   for(const b of s.projectiles)b.alive=false; // Isolate the meteor from the triggering arrows.
   target.x=target.homeX+=6;away.x=away.homeX+=8;

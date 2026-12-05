@@ -128,7 +128,7 @@ test('book rolls match the normal epic odds, retain a separate ground item and b
   assert.ok(next.events.some(event=>event.type==='hit'));
 });
 
-test('abyss loot gives an exact 30% Taichu chance and triples the marginal epic chance even with pity', () => {
+test('abyss loot gives an exact 3% Taichu chance and triples the marginal epic chance even with pity', () => {
   for(const enemy of [{elite:true,abyss:true},{elite:true,abyss:true,abyssBoss:true}]) {
     for(const misses of [0,11]) {
       const roll = (taichu, grade) => {
@@ -136,7 +136,7 @@ test('abyss loot gives an exact 30% Taichu chance and triples the marginal epic 
         return lootRoll(enemy,()=>numbers.shift(),misses,51);
       };
       const taichu = ABYSS_TAICHU_CHANCE;
-      assert.equal(taichu,.30);
+      assert.equal(taichu,.03);
       const gearChance = misses>=11 || enemy.abyssBoss ? 1 : .72;
       const epic = epicDropChance(enemy,misses,51)*3/(gearChance*(1-taichu));
       assert.equal(roll(taichu-1e-8,.99).rarity,TAICHU_RARITY);

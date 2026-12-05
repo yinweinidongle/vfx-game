@@ -46,10 +46,12 @@ void main(){
  vec3 col=mix(vec3(.9,.12,.012),vec3(1.7,.68,.08),1.-s);
  col=mix(col,vec3(2.1,1.2,.3),clamp(core,0.,1.));
  float strand=exp(-abs(vUv.y-.5-(n-.5)*s*.6)*18.)*(.34+.66*n);
- vec3 jade=mix(vec3(.021,1.06,.86),vec3(.60,2.42,1.53),1.-s);
- jade=mix(jade,vec3(3.9,3.65,2.23),clamp((core+strand*.35)*(1.-s),0.,1.));
+ float flow=smoothstep(.16,.79,fbm(vec3(s*15.-uTime*7.,vUv.y*8.,.68)));
+ vec3 jade=mix(vec3(.015,.37,.43),vec3(.14,1.87,1.18),pow(1.-s,1.2));
+ jade=mix(jade,vec3(2.62,3.05,1.98),clamp((core+strand*.35)*(1.-s)*(.52+flow*.38),0.,1.));
  col=mix(col,jade,uJade);
  float alpha=edge*fade*vLife*(.35+n*.5);
+ alpha*=mix(1.,(.24+.76*flow)*(.68+core*.32),uJade);
  if(alpha<.006)discard;gl_FragColor=vec4(col,alpha);
 }
 `;
@@ -185,12 +187,12 @@ export class MeteorStorm{
     this.impactPulse=Math.max(this.impactPulse,Math.exp(-age*18)*(e.hero?1:.35));
     const life=1.1,fade=clamp(1-age/life,0,1),motion=(1-Math.exp(-age*1.4))/1.4;
     for(let j=0;j<(e.hero?12:4);j++){
-     const id=e.i*13+j,angle=stormRandom(id,11)*Math.PI*2,v=(1.2+stormRandom(id,12)*3.4)*(e.hero?1.5:1);
-     const y=e.end.y+(.9+stormRandom(id,13)*3)*age-3.8*age*age;
+     const id=e.i*13+j,angle=stormRandom(id,11)*Math.PI*2,v=(1.2+stormRandom(id,12)*3.4)*(e.hero?1.5:1)*(this.jade?1.33:1);
+     const y=e.end.y+(.9+stormRandom(id,13)*3)*(this.jade?1.45:1)*age-3.8*age*age;
      if(y<ground+.03||fade<=0)continue;
      this.dummy.position.set(e.end.x+Math.cos(angle)*v*motion,y,e.end.z+Math.sin(angle)*v*motion);
      this.dummy.rotation.set(age*(3+id%5),age*(id%7-3),id+age*4);
-     const size=(.035+stormRandom(id,15)*.09)*(e.hero?1.5:1)*fade;
+     const size=(.035+stormRandom(id,15)*.09)*(e.hero?1.5:1)*(this.jade?1.70:1)*fade;
      this.dummy.scale.set(size,size*(this.jade&&j<4?2.3:1),size*(this.jade?.76:1));this.dummy.updateMatrix();this.shards.setMatrixAt(shards++,this.dummy.matrix);
     }
     const density=Math.round(12*(this.config.particleDensity??1));

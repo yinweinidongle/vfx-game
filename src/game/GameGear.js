@@ -1,6 +1,7 @@
-import { createLootMotion, serializeLootMotion } from './LootMotion.js';
-import { weaponKind } from './EquipmentCatalog.js';
+import { advanceLoot, startLootPickup, advanceLootPickup, createLootMotion, serializeLootMotion } from './LootMotion.js';
+import { equipmentProfile, weaponKind } from './EquipmentCatalog.js';
 import { GEAR_CAPACITY,GEAR_SLOTS,EPIC_RARITY,TAICHU_RARITY,gearName,lootRoll,enhancementInfo,gearSellValue,cultivationCost,shopStock } from './GearData.js';
+import { TAICHU_UNLOCK_LEVEL } from './Progression.js';
 import { INTERACTABLES,distance } from './GameData.js';
 
 /** All transactions validate again at execution; UI labels are never authoritative. */
@@ -36,14 +37,15 @@ export class GameGear{
   }
   drop(enemy){
     const s = this.state;
-    const roll = lootRoll(enemy, () => s.random(), s.save.gearPity, s.save.level);
+    const ground = s.drops.filter(d => d.alive && d.gear);
+    const roll = lootRoll(enemy, () => s.random(), s.save.gearPity, s.save.level,
+      s.save.level >= TAICHU_UNLOCK_LEVEL ? this.missingTaichu(ground) : undefined);
     if (!roll) { s.save.gearPity++; return; }
     s.save.gearPity = 0;
     const taichu = roll.rarity === TAICHU_RARITY;
     const level = Math.max((enemy.level || 1) + s.save.challenge * 3, Math.floor(s.save.level * (taichu ? 1 : .85)));
     const gear = {...roll, level, enhance:0};
-    if (gear.slot === 'weapon') gear.weaponKind = s.kind === 'ice' ? 'bow' : s.save.nextLootId % 2 ? 'dao' : 'jian';
-    const ground = s.drops.filter(d => d.alive && d.gear);
+    if (gear.slot === 'weapon' && !gear.weaponKind) gear.weaponKind = s.kind === 'ice' ? 'bow' : s.save.nextLootId % 2 ? 'dao' : 'jian';
     if (ground.length >= 96) {
       const oldest = ground.reduce((least, drop) => drop.gear.rarity < least.gear.rarity ? drop : least);
       oldest.alive = false;
@@ -56,6 +58,44 @@ export class GameGear{
     s.drops.push({lootId, x:enemy.x, z:enemy.z, age:0, alive:true, gear, ...motion});
     this.syncGround();
     s.emit('gearDrop', {lootId, x:enemy.x, y:motion.y, z:enemy.z, rarity:roll.rarity, gear});
+  }
+  missingTaichu(ground) {
+    const s = this.state;
+    const owned = new Set();
+    const reserve = item => {
+      if (item.rarity === TAICHU_RARITY) owned.add(equipmentProfile(item,s.kind).id);
+    };
+    s.save.gearBag.forEach(reserve);
+    ground.forEach(drop => reserve(drop.gear));
+    return Object.keys(GEAR_SLOTS).flatMap(slot => slot !== 'weapon' ? [{slot}] :
+      (s.kind === 'ice' ? ['bow'] : ['dao','jian']).map(family => ({slot,weaponKind:family})))
+      .filter(spec => !owned.has(equipmentProfile({...spec,rarity:TAICHU_RARITY},s.kind).id));
+  }
+  updateDrop(drop,dt) {
+    const s = this.state, rarity = drop.gear.rarity;
+    const cue = (type,point) => s.emit(type,{lootId:drop.lootId,x:point.x,y:point.y,z:point.z,rarity});
+    if (advanceLoot(drop,dt,null)) cue('gearLand',drop);
+    if (!drop.pickup && !s.dead && drop.landed && drop.age > (drop.flight || .7) + .24 && startLootPickup(drop,s.player)) {
+      cue('gearAttract',drop);
+    }
+    if (drop.pickup && !s.dead) {
+      const motion = drop.pickup;
+      const wasFlying = motion.flying;
+      const arrived = advanceLootPickup(motion,dt,s.player);
+      if (!wasFlying && motion.flying) cue('gearFly',motion);
+      if (!arrived) return;
+      drop.alive = false;
+      this.grant(drop.gear);
+      cue('gearAbsorb',motion);
+      this.syncGround();
+    } else if (!drop.pickup && drop.age > 120) {
+      drop.alive = false;
+      this.grant(drop.gear);
+      this.syncGround();
+    }
+  }
+  resetPickups() {
+    for (const drop of this.state.drops) if (drop.pickup) drop.pickup = null;
   }
   syncGround(dirty=true){const s=this.state;s.save.groundGear=s.drops.filter(d=>d.alive&&d.gear).slice(0,96).map(d=>({...serializeLootMotion(d),gear:{...d.gear}}));if(dirty)s.saveDirty=true;}
   equip(uid){const item=this.find(uid);if(!item||this.state.dead)return false;this.state.save.gearEquipped[item.slot]=uid;this.changed();this.state.emit('gearEquipped',{item});return true;}

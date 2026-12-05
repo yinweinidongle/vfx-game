@@ -3,7 +3,7 @@ import { equipmentProfile, TAICHU_RARITY, weaponKind } from './EquipmentCatalog.
 export { TAICHU_RARITY } from './EquipmentCatalog.js';
 import { TAICHU_UNLOCK_LEVEL } from './Progression.js';
 export const EPIC_RARITY = 2;
-export const ABYSS_TAICHU_CHANCE = .30;
+export const ABYSS_TAICHU_CHANCE = .03;
 export const HIGH_FORGE_DELAY_MS = 3000;
 /** Persistent, renderer-independent equipment rules. Values are never read from saved descriptions. */
 export const GEAR_CAPACITY=150;
@@ -75,14 +75,15 @@ export function epicDropChance(enemy, misses = 0, playerLevel = 1) {
   return (1 - taichu) * (misses >= 11 ? 1 : gearChance(enemy)) * epicWithinGear(enemy);
 }
 
-export function lootRoll(enemy,random,misses=0,playerLevel=1){
+export function lootRoll(enemy,random,misses=0,playerLevel=1,taichuPool){
   const slots = Object.keys(GEAR_SLOTS);
   const pickSlot = () => slots[Math.min(slots.length - 1, Math.floor(random() * slots.length))];
   const taichu = playerLevel >= TAICHU_UNLOCK_LEVEL ? taichuDropChance(enemy) : 0;
   const boost = enemy.abyss ? 3 : 1;
-  const taichuChance = enemy.abyss && taichu ? ABYSS_TAICHU_CHANCE : taichu;
+  const taichuChance = taichuPool?.length === 0 ? 0 : enemy.abyss && taichu ? ABYSS_TAICHU_CHANCE : taichu;
   if (taichuChance && random() < taichuChance) {
-    return {slot:pickSlot(), rarity:TAICHU_RARITY};
+    const spec = taichuPool ? taichuPool[Math.min(taichuPool.length - 1, Math.floor(random() * taichuPool.length))] : {slot:pickSlot()};
+    return {...spec, rarity:TAICHU_RARITY};
   }
   if(misses<11&&random()>=gearChance(enemy))return null;
   const baseEpic = epicWithinGear(enemy);
