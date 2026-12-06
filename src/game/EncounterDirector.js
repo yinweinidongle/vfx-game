@@ -1,5 +1,6 @@
 import {REGIONS, bountyProgress} from './RegionBounties.js';
 import { ENCOUNTERS, ENEMY_TYPES, distance, isLand, zoneAt, clamp } from './GameData.js';
+import { reincarnationForm } from './ReincarnationForms.js';
 
 export const MAX_ACTIVE_ENEMIES = 18;
 const HEALTH = [1, 1.25, 1.65, 2.25, 2.9, 3.7, 4.6, 5.7, 7];
@@ -12,6 +13,7 @@ export function encounterProfile(encounter, challenge = 0, playerLevel = 1) {
   const learned = Math.max(0, playerLevel - 10);
   const growth = learned + Math.min(5, Math.floor(learned / 3));
   return {
+    challenge:cycle,
     level: baseLevel + growth,
     health: HEALTH[step] * (1 + cycle * .42 + cycle * cycle * .07) * (1 + growth * .060 + growth ** 2 * .00042),
     damage: (1 + step * .14 + step * step * .009) * (1 + cycle * .18 + late * late * .012) * (1 + growth * .044),
@@ -26,10 +28,11 @@ export function encounterProfile(encounter, challenge = 0, playerLevel = 1) {
 
 export function createEncounterEnemy(type, point, profile, encounter, id, ordinal = 0) {
   const spec = ENEMY_TYPES[type];
+  const form=reincarnationForm(profile.challenge||0,type,spec,encounter,ordinal);
   const health = Math.round(spec.hp * profile.health * (spec.elite ? 1.35 : 1));
   const rank = profile.rank || 0;
   const color = rank ? ['','#d0ae79','#af91ff','#ed799c'][rank] : spec.color;
-  return {...spec, x:point.x, z:point.z, id, encounter, type, level:profile.level, maxHp:health, hp:health,
+  return {...spec, ...(form?{name:form.name,reincarnationForm:form}:{}), x:point.x, z:point.z, id, encounter, type, level:profile.level, maxHp:health, hp:health,
     scale:spec.scale * (profile.size || 1), rank, color,
     homeX:point.x, homeZ:point.z, damage:Math.round(spec.damage * profile.damage),
     speed:spec.speed * profile.speed,

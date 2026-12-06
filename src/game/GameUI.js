@@ -3,6 +3,7 @@ import {REGIONS, bountyProgress} from './RegionBounties.js';
 import { GameLootLabels } from './GameLootLabels.js';
 import * as T from 'three';
 import { GameBoonPicker } from './GameBoonPicker.js';
+import { reincarnationStage } from './ReincarnationForms.js';
 import { CLASSES, INTERACTABLES, ITEMS, SKILLS, ZONES, zoneAt, heightAt } from './GameData.js';
 import { itemIcon } from './GameIcons.js';
 import { GameMap } from './GameMap.js';
@@ -18,9 +19,11 @@ export class GameUI {
     this.game = game; this.state = game.state; this.frame = 0; this.toastTimer = 0; this.regionTimer = 0; this.lastObjective = ''; this.lastHP = -1;
     this.project = new T.Vector3(); this.numbers = Array.from({ length: 40 }, () => ({ age: 2, x: 0, z: 0, element: document.createElement('span') }));
     const p = CLASSES[this.state.kind];
+    const cycles=this.state.save.challenge, adaptation=reincarnationStage(cycles);
+    const reincarnation=`<div class="reincarnation-status" title="第 ${adaptation.next.toLocaleString()} 次轮回解锁下一组怪物形态"><span>轮回 <b>${cycles.toLocaleString()}</b></span>${adaptation.name?`<small>${adaptation.name}</small>`:''}</div>`;
     const skillMarkup=SKILLS.map((s,i)=>{const awakening=i>=3,name=awakening?awakeningStyle(this.state.kind,i).name:s.name;return `<button class="skill-slot ${awakening?`awakening-slot awakening-${i}`:''}" data-skill="${i}" title="${name} · 消耗 ${s.cost} 灵力 · ${s.description}" aria-label="${name}（${s.key}）">${awakening?'<span class="awakening-icon" aria-hidden="true"></span>':itemIcon(s.icon)}<i class="cooldown-mask"></i><strong class="cooldown-text"></strong><kbd>${s.key}</kbd><span class="skill-name">${name}</span><small class="mana-cost">${s.cost}</small></button>`;}).join('');
     document.querySelector('#game-hud').innerHTML = `
-      <section class="hero-status"><div class="hero-medallion">${itemIcon(p.icon)}<b id="hero-level">1</b></div><div class="hero-vitals"><div class="hero-name"><strong>${p.name}</strong><span class="wallet-readout"><span id="hero-gold">0 灵石</span><b id="stone-gain" hidden></b></span></div><div class="hp-track"><i id="hp-fill"></i><span id="hp-label"></span></div><div id="shield-status" hidden><div class="shield-track"><i id="shield-fill"></i></div><small id="shield-label"></small></div><div class="energy-track"><i id="energy-fill"></i></div><small id="energy-label"></small><div class="stamina-track"><i id="stamina-fill"></i></div></div></section>
+      <section class="hero-status"><div class="hero-medallion">${itemIcon(p.icon)}<b id="hero-level">1</b></div><div class="hero-vitals"><div class="hero-name"><strong>${p.name}</strong><span class="wallet-readout"><span id="hero-gold">0 灵石</span><b id="stone-gain" hidden></b></span></div><div class="hp-track"><i id="hp-fill"></i><span id="hp-label"></span></div><div id="shield-status" hidden><div class="shield-track"><i id="shield-fill"></i></div><small id="shield-label"></small></div><div class="energy-track"><i id="energy-fill"></i></div><small id="energy-label"></small><div class="stamina-track"><i id="stamina-fill"></i></div>${reincarnation}</div></section>
       <section class="quest-card"><span class="kicker">当前旅程</span><h2 id="quest-title"></h2><p id="quest-text"></p><div class="quest-route"><span id="quest-distance"></span><button id="route-toggle" title="切换路线提示（V）">引路 <kbd>V</kbd></button></div><div id="encounter-status" hidden><span></span><small></small></div></section>
       <section class="map-corner"><div class="map-caption"><span id="map-region">听雪林地</span><button id="map-open" title="展开地图（M）" aria-label="展开地图">总览 <kbd>M</kbd></button></div><div id="world-cycle" class="world-cycle"><i aria-hidden="true"></i><span></span><small></small></div><canvas id="minimap" width="440" height="368" aria-label="区域地图"></canvas><div class="world-actions"><button id="inventory-button">行囊 <kbd>I</kbd></button><button id="shop-button">商会 <kbd>B</kbd></button><button id="pause-button" aria-label="暂停游戏">暂停 <kbd>Esc</kbd></button></div></section>
       <section class="boss-status" hidden><span>失落的守门者</span><h2>归墟之主 · 无相</h2><div><i id="boss-fill"></i></div><p id="boss-phase">第一式 · 守界</p></section>
@@ -132,13 +135,19 @@ export class GameUI {
   }
   camp() {
     const cost = 100 + this.state.save.boons.power * 65;
+    const nextCycle=this.state.save.challenge+1,stage=reincarnationStage(nextCycle);
     this.open(`<span class="kicker">SANCTUARY / 灯火长明</span><h1>在此，重整心神。</h1><p>生命、护罩、灵力与耐力已恢复。灯台已记录为新的归途。</p><div class="camp-upgrade">${itemIcon(2)}<div><h3>淬炼灵锋</h3><p>基础攻击 +12%，新增一枚灵锋与一次追击</p><strong>${cost} 灵石 · 持有 ${this.state.save.gold}</strong></div></div>${this.fervorPreview()}<div class="dialog-buttons"><button class="primary" id="camp-upgrade" ${this.state.save.gold < cost || this.state.growth.stacks>=MAX_FERVOR ? 'disabled' : ''}>${this.state.growth.stacks>=MAX_FERVOR?'锋芒圆满':`淬炼 · ${cost} 灵石`}</button><button id="camp-store">商会 · 强化 · 修行</button><button id="camp-leave">继续旅途</button>${this.state.save.won ? '<button id="challenge-start">开启轮回 · 敌人增强，地面装备结算入包</button>' : ''}</div>`);
     this.dialog.querySelector('#camp-upgrade').onclick = () => { if (this.state.upgrade()) { this.game.save(); this.game.audio.play('level'); this.camp(); } };
     this.dialog.querySelector('#camp-store').onclick=()=>this.shop();
     const travel=document.createElement('button');travel.textContent='山海秘境 · 选择关卡';
     this.dialog.querySelector('#camp-leave').before(travel);travel.onclick=()=>openRealmAtlas(this);
     this.dialog.querySelector('#camp-leave').onclick = () => this.close();
-    if (this.state.save.won) this.dialog.querySelector('#challenge-start').onclick = () => this.game.challenge();
+    if (this.state.save.won) {
+      const button=this.dialog.querySelector('#challenge-start');
+      button.textContent=`开启第 ${nextCycle.toLocaleString()} 次轮回${stage.tier>reincarnationStage(nextCycle-1).tier?` · ${stage.name}`:''}`;
+      button.title='敌人增强，地面装备结算入包';
+      button.onclick=()=>this.game.challenge();
+    }
   }
   defeat() {
     this.open(`<span class="kicker">轮回未尽</span><h1>灯火还在，归来便是。</h1><p>已解开的封印、秘境机关、装备与成长都会保留。</p><button class="primary" id="revive-button">${this.state.realms.realm?"于本境渡口重生":"于灯台重生"} <span>→</span></button>`); this.dialog.querySelector('.dialog-close').hidden = true;
@@ -266,7 +275,8 @@ export class GameUI {
       let label = this.enemyLabels.get(e.id);
       if(e.hp<=0 || e.abyssBoss){if(label){label.remove();this.enemyLabels.delete(e.id);}continue;}
       if (!label) { label = document.createElement('div'); label.className = 'enemy-label'+(e.elite?' elite-label':''); label.innerHTML = `<span>${e.elite?'◆ 精英 · ':''}${e.name} <em>Lv.${e.level}</em></span>${e.elite?`<small>${e.trait}</small>`:''}<div><i></i></div>`;if(e.elite)label.style.setProperty('--elite',e.color); document.querySelector('#damage-layer').append(label); this.enemyLabels.set(e.id,label); }
-      this.project.set(e.x,heightAt(e.x,e.z)+2.45*e.scale,e.z).project(this.game.camera); const visible = e.hp > 0 && e.type !== 'boss' && Math.hypot(e.x-p.x,e.z-p.z)<18 && Math.abs(this.project.x)<1 && Math.abs(this.project.y)<1&&this.project.z<1&&this.project.z> -1;
+      const labelY=this.game.actors?.enemies?.get(e.id)?.labelY??2.45*e.scale;
+      this.project.set(e.x,heightAt(e.x,e.z)+labelY,e.z).project(this.game.camera); const visible = e.hp > 0 && e.type !== 'boss' && Math.hypot(e.x-p.x,e.z-p.z)<18 && Math.abs(this.project.x)<1 && Math.abs(this.project.y)<1&&this.project.z<1&&this.project.z> -1;
       label.hidden = !visible; if (visible) {
         const x=(this.project.x*.5+.5)*width,y=(-this.project.y*.5+.5)*height,half=e.elite?82:54,h=e.elite?42:25;
         let compact=false;for(let i=0;i<labelCount;i++){const j=i*4;if(x+half>this.labelRects[j]&&x-half<this.labelRects[j+2]&&y>this.labelRects[j+1]&&y-h<this.labelRects[j+3]){compact=true;break;}}

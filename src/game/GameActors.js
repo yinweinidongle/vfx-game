@@ -9,6 +9,7 @@ import { GameArcherRig } from './GameArcherRig.js';
 import { NightEyes } from './NightEyes.js';
 import { EliteInsignia } from './EliteInsignia.js';
 import { TaichuAfterimages } from './TaichuAfterimages.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RealmCreatures } from './RealmCreatures.js';
 
 class CharacterTextureLoader extends T.TextureLoader {
@@ -38,13 +39,13 @@ export class GameActors {
     manager.setURLModifier(url=>{if(url.startsWith('blob:'))embeddedURLs.add(url);return url;});
     manager.addHandler(/\.png$/i,new CharacterTextureLoader(manager));
     manager.onProgress = (_, loaded, total) => onProgress?.(`唤醒角色与装备 · ${loaded} / ${total}`);
-    const fbx = new FBXLoader(manager), gltf = new GLTFLoader(manager);
+    const fbx = new FBXLoader(manager), gltf = new GLTFLoader(manager).setMeshoptDecoder(MeshoptDecoder);
     const jobs = [
       fbx.loadAsync(`${base}models/${CLASSES[kind].model}.fbx`).then(root => { this.playerSource = root; this.prepare(root); }),
       fbx.loadAsync(`${base}models/kick-reaction.fbx`).then(root => { this.enemySource = root; this.prepare(root); }),
       fetch(`${base}game/models/${kind}-motion.json`).then(r => r.json()).then(data => { this.motion[kind] = data.map(c => T.AnimationClip.parse(c)); }),
       fetch(`${base}game/models/enemy-motion.json`).then(r => r.json()).then(data => { this.motion.enemy = data.map(c => T.AnimationClip.parse(c)); }),
-      this.creatures.load(gltf, base),
+      this.creatures.load(gltf, base,this.state.save.challenge),
     ];
     for (const [id, file] of [['sword','storm-sword-v3'], ['bow','frost-bow-v2'], ['arrow','frost-arrow-v2']]) jobs.push(gltf.loadAsync(`${base}game/models/${file}.glb`).then(g => { this.assets[id] = g.scene; this.templates.push(g.scene); }));
     jobs.push(gltf.loadAsync(`${base}game/models/equipment/loot-library.glb`).then(g=>{this.lootTemplates={};for(const child of g.scene.children)this.lootTemplates[child.name]=child;this.templates.push(g.scene);}));
@@ -139,9 +140,9 @@ export class GameActors {
   spawn(enemy) {
     const old=this.enemies.get(enemy.id);
     if(old){this.release(old);this.enemies.delete(enemy.id);}
-    if(enemy.realm){
-      const view=this.creatures.create(enemy);
-      this.scene.add(view.group);this.enemies.set(enemy.id,view);
+    const creature=enemy.realm?this.creatures.create(enemy):enemy.reincarnationForm?this.creatures.models.create(enemy):null;
+    if(creature){
+      this.scene.add(creature.group);this.enemies.set(enemy.id,creature);
       return;
     }
     const view = this.create(this.enemySource, this.motion.enemy, 2.2, enemy); view.group.scale.setScalar(enemy.scale);

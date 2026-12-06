@@ -49,13 +49,18 @@ export class GameGearUI{
   }
   saleCard(item) {
     const eligible = this.s.gear.canSell(item);
-    const reason = item.locked ? '已锁定' : !eligible ? '已穿戴' : '';
+    const equipped=this.s.save.gearEquipped[item.slot]===item.uid;
+    const reason = equipped ? '已穿戴' : item.locked ? '已锁定' : '';
     const rarity = GEAR_RARITIES[item.rarity];
-    return `<label class="gear-card sale-card" style="--gear-rarity:${rarity.color}">
+    const card=`<label class="gear-card sale-card" style="--gear-rarity:${rarity.color}">
       <input type="checkbox" data-sale-item="${item.uid}" aria-label="选择 ${gearName(item)}" ${eligible?'':'disabled'} ${this.saleSelection.has(item.uid)?'checked':''}>
       ${gearIcon(item)}<div><small>${rarity.name} · Lv.${item.level}${reason ? ' · '+reason : ''}</small><strong>${gearNameMarkup(item)}</strong></div>
       <em>${gearSellValue(item).toLocaleString()} 灵石</em>
     </label>`;
+    if(item.rarity===TAICHU_RARITY&&item.locked&&!equipped){
+      return `<div class="sale-entry">${card}<button type="button" data-sale-unlock="${item.uid}" aria-label="解锁 ${gearName(item)}">解锁</button></div>`;
+    }
+    return card;
   }
   salePanel() {
     const {items,value} = this.s.gear.saleQuote(this.saleSelection);
@@ -96,6 +101,17 @@ export class GameGearUI{
       if (input.checked) this.saleSelection.add(input.dataset.saleItem);
       else this.saleSelection.delete(input.dataset.saleItem);
       this.confirmSale=false;refresh();
+    };
+    for(const button of d.querySelectorAll('[data-sale-unlock]'))button.onclick=()=>{
+      const s=this.s,item=s.gear.find(button.dataset.saleUnlock);
+      if(!item?.locked||s.save.gearEquipped[item.slot]===item.uid||!s.gear.toggleLock(item.uid))return;
+      this.confirmSale=false;
+      this.feedback='装备已解锁，可以勾选出售。';
+      this.ui.game.save();
+      if(!this.ui.game.saveBlocked){
+        this.render();
+        d.querySelector(`[data-sale-item="${item.uid}"]`)?.focus();
+      }
     };
     d.querySelector('#sale-all').onclick = () => {
       for (const input of visible) this.saleSelection.add(input.dataset.saleItem);
@@ -225,7 +241,7 @@ export class GameGearUI{
     const rows=list.map(g=>selling?this.saleCard(g):this.card(g,this.mode==='shop')).join('');
     const content=this.mode==='inherit'?this.inheritance(merchant):this.mode==='cultivate'?this.cultivation(merchant):`${this.mode==='bag'?equipped+setBonus:''}${filters}${toolbar}<div class="gear-layout"><div class="gear-list">${rows||'<div class="gear-empty">当前分类没有装备</div>'}</div>${selling?'<aside class="gear-detail sale-summary" id="gear-sale-summary" aria-live="polite"></aside>':this.detail(item,merchant)}</div>`;
     const guidance = selling ? '已锁定或穿戴中的装备受保护。' :
-      this.mode==='bag' ? '太初掉落自动锁定。' :
+      this.mode==='bag' ? '未穿戴的太初可出售，锁定后会保留。' :
       merchant ? '灯台商会已开放' : '靠近安全的灯台可购买、强化、继承与修行。';
     this.ui.open(`${head}${tabs}${selling||this.mode==='inherit'?'':attributes}<p class="gear-feedback ${this.feedback?'has-message':''}" role="status">${this.feedback||guidance}</p>${books}${content}`,'gear-dialog');
     const d=this.ui.dialog;

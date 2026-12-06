@@ -8,6 +8,11 @@ import { ABYSS_REALM } from '../src/game/RealmData.js';
 import { ABYSS_BOOK, ABYSS_ENTRY_COST, buyAbyssBooks, dropAbyssBook } from '../src/game/AbyssTickets.js';
 import { ABYSS_TAICHU_CHANCE, epicDropChance, lootRoll, TAICHU_RARITY } from '../src/game/GearData.js';
 import { experienceToNext } from '../src/game/Progression.js';
+import {encounterProfile,createEncounterEnemy} from '../src/game/EncounterDirector.js';
+import {REINCARNATION_MODELS,reincarnationAssetIds,reincarnationStage} from '../src/game/ReincarnationForms.js';
+import {NodeIO} from '@gltf-transform/core';
+import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
+import {MeshoptDecoder} from 'meshoptimizer';
 
 const idle = {dx:0,dz:0};
 const tick = (state, seconds) => {
@@ -25,6 +30,34 @@ const leaveDock = state => {
   state.player.z -= 4;
   tick(state, .2);
 };
+
+test('crossing each hundredth reincarnation unlocks a saved roster with distinct role silhouettes',()=>{
+  const state=new GameState();
+  state.save.won=true;state.save.challenge=99;
+  const restored=storeAndLoad(state.nextCycle());
+  assert.equal(restored.save.challenge,100);
+  const at=cycles=>['melee','caster','boss'].map((role,i)=>
+    createEncounterEnemy(role,{x:-28,z:6},encounterProfile(ENCOUNTERS[0],cycles,120),'forest',i));
+  assert.ok(at(99).every(enemy=>!enemy.reincarnationForm));
+  assert.deepEqual(at(100).map(enemy=>enemy.reincarnationForm.id),reincarnationAssetIds(100));
+  assert.deepEqual(at(199).map(enemy=>enemy.name),at(100).map(enemy=>enemy.name));
+  assert.ok(at(200).every((enemy,i)=>enemy.reincarnationForm.id!==at(100)[i].reincarnationForm.id));
+  assert.equal(new Set([100,200,300].flatMap(reincarnationAssetIds)).size,9);
+  assert.ok(at(400).every((enemy,i)=>enemy.reincarnationForm.id===at(100)[i].reincarnationForm.id&&enemy.reincarnationForm.crest===1&&enemy.name!==at(100)[i].name));
+  assert.equal(reincarnationStage(50999).next,51000);
+  assert.ok(at(51000).every(enemy=>enemy.reincarnationForm.crest));
+});
+
+test('all downloadable evolution forms retain their rig and runtime animation clips after compression',async()=>{
+  await MeshoptDecoder.ready;
+  const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'meshopt.decoder':MeshoptDecoder});
+  for(const [id,layout] of Object.entries(REINCARNATION_MODELS)){
+    const document=await io.read(`public/game/models/creatures/reincarnation/${id}.glb`);
+    const root=document.getRoot(),clips=new Set(root.listAnimations().map(clip=>clip.getName()));
+    assert.ok(root.listSkins().length>0&&root.listMeshes().length>0,id);
+    assert.ok(['idle','move','attack','death'].every(key=>clips.has(layout[key])),id);
+  }
+});
 
 test('level 110 and later cycles grow enemy numbers, level, hit points, armor and silhouette on engagement', () => {
   const start = (level, cycle) => {

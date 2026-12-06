@@ -98,7 +98,7 @@ test('Taichu is an independent rare roll gated at 51, remains distinct from the 
   assert.ok(shopStock(state.save).every(g=>g.rarity<TAICHU_RARITY));
 });
 
-test('Taichu stays protected in an entirely locked full bag and through a world transition', () => {
+test('an unbound Taichu drop survives a full bag and can be sold after being recovered from the ground', () => {
   const state = new GameState();
   for(let i=0;i<GEAR_CAPACITY;i++) state.gear.grant({slot:'armor',rarity:1,level:70,locked:true},false);
   state.save.level=71;
@@ -108,10 +108,32 @@ test('Taichu stays protected in an entirely locked full bag and through a world 
   const next=state.nextCycle();
   assert.equal(next.save.gearBag.length,GEAR_CAPACITY+1);
   const reloaded=reload(next),item=reloaded.save.gearBag.find(g=>g.rarity===TAICHU_RARITY);
-  assert.ok(item?.locked);
+  assert.ok(item);
+  assert.equal(item.locked,undefined);
   assert.ok(item.level>=71);
-  assert.equal(reloaded.gear.sell(item.uid),false);
+  assert.ok(reloaded.gear.sell(item.uid));
   assert.equal(reloaded.drops.length,0);
+});
+
+test('unused Taichu sell for their listed value while equipped and previously locked pieces are protected',()=>{
+  const state=new GameState();
+  const worn=state.gear.grant({slot:'armor',rarity:3,level:70},false);
+  const spare=state.gear.grant({slot:'armor',rarity:3,level:71},false);
+  const legacy=state.gear.grant({slot:'boots',rarity:3,level:67,locked:true},false);
+  assert.ok(state.gear.equip(worn.uid));
+  const restored=reload(state),gear=restored.gear;
+  const before=restored.save.gold;
+  const selection=[worn.uid,spare.uid,legacy.uid];
+  assert.deepEqual(gear.saleQuote(selection).items.map(item=>item.uid),[spare.uid]);
+  assert.equal(gear.sellMany(selection).value,gearSellValue(spare));
+  assert.equal(restored.save.gold,before+gearSellValue(spare));
+  assert.ok(gear.find(worn.uid)&&gear.find(legacy.uid));
+  assert.ok(gear.toggleLock(legacy.uid));
+  assert.ok(gear.sell(legacy.uid));
+  assert.equal(gear.sell(worn.uid),false);
+  assert.ok(gear.unequip('armor'));
+  assert.ok(gear.sell(worn.uid));
+  assert.equal(reload(restored).save.gearBag.length,0);
 });
 
 test('Taichu can roll the same equipment the player already wears or has on the ground', () => {
@@ -178,8 +200,8 @@ test('selling a batch retests protection at commit and credits distinct still el
   const grant=(slot,rarity=0)=>gear.grant({slot,rarity,level:71},false);
   const a=grant('weapon'), b=grant('armor',1), c=grant('cloak',2), d=grant('wings',3);
   const selection=[a.uid,a.uid,b.uid,c.uid,d.uid,'g999'];
-  assert.equal(gear.saleQuote(selection).items.length,3);
-  gear.toggleLock(b.uid);gear.equip(c.uid);
+  assert.equal(gear.saleQuote(selection).items.length,4);
+  gear.toggleLock(b.uid);gear.toggleLock(d.uid);gear.equip(c.uid);
   const sold=gear.sellMany(selection);
   assert.deepEqual(sold.items,[a]);
   assert.equal(state.save.gold,gearSellValue(a));
@@ -235,7 +257,7 @@ test('Taichu inheritance moves all ranks to a higher same-slot +0 item, includin
   assert.equal(restored.gear.find(source.uid).enhance,0);
   assert.equal(restored.gear.find(target.uid).enhance,10);
   assert.equal(restored.save.gearEquipped.weapon,target.uid);
-  assert.ok(restored.gear.find(target.uid).locked);
+  assert.equal(restored.gear.canSell(restored.gear.find(target.uid)),false);
 });
 
 test('epic upgrades carry forward to epic or Taichu once within the same slot', () => {

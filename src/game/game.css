@@ -20,3 +20,8 @@ dialog{background:linear-gradient(135deg,#17343c,#0b1e29 72%);color:#e2e9df;bord
 .item-comparison{display:flex;flex-wrap:wrap;gap:12px;margin-top:6px;font-size:10px}.item-comparison .upgrade{color:#a9ddc1}.item-comparison .downgrade{color:#e4a5ad}
 
 .restore-game{display:block;border:0;background:transparent;padding:10px 0 0;margin:0;font-size:11px;color:#bcc8b8}.restore-game:hover{background:none;color:#f0dca7}
+
+.reincarnation-status{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:10px;white-space:nowrap;color:#e3eadc;line-height:16px}
+.reincarnation-status>span{padding:0 6px;background:#102932df;border:1px solid #d1c59a74;border-radius:3px}
+.reincarnation-status b{margin-left:2px;font-variant-numeric:tabular-nums;color:#f2d99c}
+.reincarnation-status small{overflow:hidden;text-overflow:ellipsis;color:#d4e3d8;font-size:10px}

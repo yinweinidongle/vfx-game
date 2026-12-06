@@ -30,7 +30,7 @@ export class GameGear{
     }
     const level = Number.isFinite(spec.level) ? spec.level : s.save.level;
     const item={uid:'g'+s.save.nextGearId++,slot:spec.slot,rarity:spec.rarity,level:Math.max(1,Math.floor(level)),enhance:Math.max(0,Math.min(20,Math.floor(spec.enhance||0)))};
-    if (spec.rarity === TAICHU_RARITY || spec.locked) item.locked = true;
+    if (spec.locked) item.locked = true;
     if(item.slot==='weapon')item.weaponKind=weaponKind(spec,s.kind);
     s.save.gearBag.push(item);s.saveDirty=true;this.revision++;if(notify)s.emit('gearLoot',{item});return item;
   }

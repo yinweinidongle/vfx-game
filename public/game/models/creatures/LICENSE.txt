@@ -23,3 +23,21 @@ original animation clips. The converted scorpion asset is CC BY-SA 4.0.
 https://creativecommons.org/licenses/by-sa/4.0/
 
 CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+
+Reincarnation monsters (reincarnation/*.glb)
+Quaternius, CC0 1.0. Geometry and rigged animations retained. Unused animations
+removed and the resulting GLBs compressed with meshopt for the web build.
+
+Ultimate Monsters: https://quaternius.com/packs/ultimatemonsters.html
+Goleling (stonekin): https://poly.pizza/m/71gomWolax
+Armabee (thornwing): https://poly.pizza/m/42djT5zJnx
+Goleling Evolved (stone-titan): https://poly.pizza/m/iHEuXiH6Aj
+Ghost Skull (skull-wraith): https://poly.pizza/m/TX8r9WBXpe
+Mushroom King (spore-king): https://poly.pizza/m/grnFTziU8u
+Glub Evolved (rift-beast): https://poly.pizza/m/Z9lddNpM1M
+Squidle (rift-squid): https://poly.pizza/m/54QyRcsogk
+Dragon Evolved (rift-dragon): https://poly.pizza/m/LlwD0QNUPj
+
+Wolf (frost-wolf): Quaternius, Ultimate Animated Animal Pack.
+https://quaternius.com/packs/ultimateanimatedanimals.html
+GLB conversion from https://github.com/trebeljahr/quaternius-showcase

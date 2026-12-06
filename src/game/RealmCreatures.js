@@ -114,7 +114,7 @@ export class RealmCreatures {
     this.materials=realmMaterials();
     this.models=new RealmCreatureModels();
   }
-  load(loader, base) { return this.models.load(loader, base); }
+  load(loader, base, cycles) { return this.models.load(loader, base, cycles); }
   create(enemy) {
     const imported = this.models.create(enemy);
     if (imported) return imported;

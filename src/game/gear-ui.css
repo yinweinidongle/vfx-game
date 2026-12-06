@@ -205,3 +205,7 @@ dialog.atlas-dialog { width: min(1060px, 94vw); max-width: 94vw; padding: clamp(
 .forge-progress span { position:absolute; z-index:1; inset:0; display:grid; place-items:center; color:#fff1cc; text-shadow:0 1px 5px #10131b; font-size:11px; }
 .forge-progress i { display:block; height:100%; transform-origin:left; background:linear-gradient(90deg,#456381,#a362b2 48%,#f2b06b); box-shadow:inset -2px 0 #fff0ae; animation:forge-charge var(--forge-duration,3000ms) linear both; }
 @keyframes forge-charge { from { transform:scaleX(0); } to { transform:scaleX(1); } }
+
+.sale-entry { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; align-items:stretch; }
+.sale-entry .sale-card { min-width:0; }
+.sale-entry [data-sale-unlock] { padding:0 9px; color:#d5ede4; font-size:11px; border-radius:4px; }

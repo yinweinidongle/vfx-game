@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { Sculpture, realmMaterials } from './RealmSculpture.js';
+import { REINCARNATION_MODELS, reincarnationAssetIds } from './ReincarnationForms.js';
 
 const layouts = {
   manta: {length:3.8, hover:.64, idle:'Swim', pitch:.23},
@@ -19,10 +20,14 @@ const variants = {
   abyssSentry: ['ghost','#7772aa'], abyssKeeper: ['demon','#96688d'],
 };
 
-function materialFor(original, dye, grade) {
+function materialFor(original, dye, grade, evolved) {
   const m = original.clone();
   m.transparent = true;
-  m.userData.creatureEye = /^eye$/i.test(original.name);
+  m.userData.creatureEye = /^eye$/i.test(original.name) || evolved && /^eyes?_black$/i.test(original.name);
+  if(evolved&&!m.userData.creatureEye){
+    m.roughness=.79;
+    m.metalness=Math.min(.22,m.metalness);
+  }
   const tint = m.userData.creatureEye ? dye.clone().multiplyScalar(.12) : dye;
   if (m.userData.creatureEye) {
     m.color.set('#33252d');
@@ -33,16 +38,31 @@ function materialFor(original, dye, grade) {
   m.onBeforeCompile = shader => {
     shader.uniforms.uCreatureDye = {value:tint};
     shader.uniforms.uCreatureGrade = {value:grade};
-    shader.fragmentShader = 'uniform vec3 uCreatureDye;uniform float uCreatureGrade;\n' + shader.fragmentShader;
+    shader.uniforms.uCreatureEvolved = {value:Number(evolved)};
+    shader.vertexShader='varying vec3 vCreatureSurface;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vCreatureSurface=position*length(modelMatrix[1].xyz);`);
+    shader.fragmentShader = 'varying vec3 vCreatureSurface;uniform vec3 uCreatureDye;uniform float uCreatureGrade,uCreatureEvolved;\n' + shader.fragmentShader;
     shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       float pigment = dot(diffuseColor.rgb,vec3(.2126,.7152,.0722));
-      diffuseColor.rgb = mix(diffuseColor.rgb,uCreatureDye*(.24+1.23*pigment),.66);`);
+      vec3 dyed=uCreatureDye*mix(.24+1.23*pigment,.11+1.52*pigment,uCreatureEvolved);
+      diffuseColor.rgb = mix(diffuseColor.rgb,dyed,mix(.66,.74,uCreatureEvolved));
+      float fault=0.;
+      if(uCreatureEvolved>.5){
+        vec3 p=vCreatureSurface;
+        float strata=p.y*12.+p.z*3.2+sin(p.x*11.+p.y*4.8)*.82+sin(p.z*22.+p.x*17.)*.23;
+        float trace=sin(strata);
+        float mask=smoothstep(-.32,.32,sin(p.x*17.+p.z*18.+p.y*4.));
+        fault=(1.-smoothstep(.025,max(.102,fwidth(trace)*.85),abs(trace)))*mask;
+        diffuseColor.rgb*=.80+.23*abs(trace)-fault*.22;
+      }`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       float edge = pow(1.-abs(dot(normalize(normal),normalize(vViewPosition))),3.2);
       outgoingLight += uCreatureDye * edge * uCreatureGrade;
+      outgoingLight += uCreatureDye*min(.23,fault*(.14+edge*.14));
       #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'realm-creature-dye-v1';
+  m.customProgramCacheKey = () => 'realm-creature-dye-v2';
   return m;
 }
 
@@ -76,14 +96,56 @@ function buildKeeperVisor() {
   return {root,materials};
 }
 
+function buildEvolutionCrest(mode,emblem,materials) {
+  const sculpture=new Sculpture(), root=new T.Group();
+  const shell='#6b7483',edge='#d9b47b';
+  const core='#dae5fc';
+  const drift=(emblem-1)*.14;
+  if(mode===1){
+    for(const sign of [-1,1]){
+      const socket=[sign*.24,-.18,.11], knee=[sign*.55,.22,.19],tip=[sign*(.57+drift),.67,-.12];
+      sculpture.facet(socket,[.22,.23,.29],shell);
+      sculpture.rod(socket,knee,.19,.114,shell);
+      sculpture.rod(knee,tip,.12,.009,edge);
+      sculpture.rod([sign*.29,-.10,.23],[sign*.54,.38,.19],.027,.008,core,1.16);
+    }
+  }else if(mode===2){
+    for(let i=0;i<5;i++){
+      const z=.28-i*.23, rise=.33+.30*Math.sin(i*.7)+drift;
+      sculpture.plate([[-.16,-.21,z],[0,-.21,z+.24],[.16,-.21,z],[0,-.21,z-.23]],[0,rise,z-.21],i%2?shell:edge,.09);
+      sculpture.rod([0,.04,z+.10],[0,rise,z-.21],.018,.004,core,1.32);
+    }
+  }else if(mode===3){
+    sculpture.ring([0,.14,-.29],.67+drift,.045,shell,[.12,0,.32],0,Math.PI*1.47);
+    sculpture.ring([0,.14,-.28],.59+drift,.018,edge,[.12,0,.32],0,Math.PI*1.48);
+    const rows=3+emblem;
+    for(let i=0;i<rows;i++){
+      const a=.40+Math.PI*i/(rows-1);
+      sculpture.facet([Math.cos(a)*.59,.13+Math.sin(a)*.67,-.27],[.067,.13,.055],core,[0,0,a-1.57],1.49);
+    }
+  }else{
+    for(const sign of [-1,1])for(let i=0;i<3;i++){
+      const a=sign*(.43+i*.23),y=.18-i*.14;
+      const tip=[a+sign*(.63+drift),y+.22,-.45-i*.12];
+      sculpture.plate([[sign*.19,y-.12,.03],[a,y+.08,-.06],tip,[a-sign*.08,y-.14,-.53]],[a,y+.13,-.26],i%2?edge:shell,.09);
+      sculpture.rod([a,y+.14,-.22],tip,.029,.007,core,1.33);
+    }
+  }
+  return sculpture.build(root,materials);
+}
+
 export class RealmCreatureModels {
   constructor() {
     this.assets = new Map();
+    this.crests = new Map();
+    this.crestMaterials=realmMaterials();
   }
 
-  async load(loader, base) {
-    await Promise.allSettled(Object.entries(layouts).map(async ([id,layout])=>{
-      const asset = await loader.loadAsync(`${base}game/models/creatures/${id}.glb`);
+  async load(loader, base, cycles=0) {
+    const evolved=reincarnationAssetIds(cycles).map(id=>[id,REINCARNATION_MODELS[id],'reincarnation/']);
+    const selected=[...Object.entries(layouts),...evolved];
+    await Promise.allSettled(selected.map(async ([id,layout,folder=''])=>{
+      const asset = await loader.loadAsync(`${base}game/models/creatures/${folder}${id}.glb`);
       const orientation = new T.Group();
       orientation.rotation.y = layout.yaw || 0;
       orientation.add(asset.scene);
@@ -99,32 +161,36 @@ export class RealmCreatureModels {
         if (clip) clips[key] = clip;
       }
       if (!clips.idle) throw new Error('Missing idle animation for '+id);
-      this.assets.set(id,{scene:asset.scene,layout,clips,center,base:bounds.min.y,fit});
+      this.assets.set(id,{scene:asset.scene,layout,clips,center,base:bounds.min.y,fit,height:size.y*fit});
     }));
   }
 
   create(enemy) {
-    const variant = variants[enemy.type];
+    const form=enemy.reincarnationForm;
+    const variant = form&&this.assets.has(form.id) ? [form.id,form.dye] : variants[enemy.type];
     const source = variant && this.assets.get(variant[0]);
     if (!source) return null;
-    const {layout,clips,center,base,fit} = source;
+    const {layout,clips,center,base,fit,height} = source;
+    const evolved=Boolean(form&&variant[0]===form.id);
     const model = clone(source.scene);
     const pivot = new T.Group(), orientation = new T.Group(), group = new T.Group();
     group.add(pivot);pivot.add(orientation);orientation.add(model);
-    group.scale.setScalar(enemy.scale);
+    const viewScale=evolved?Math.min(enemy.scale,form.boss?1.99:1.36):enemy.scale;
+    group.scale.setScalar(viewScale);
     group.rotation.y = enemy.yaw;
     pivot.scale.setScalar(fit);
     orientation.rotation.y = layout.yaw || 0;
     orientation.position.set(-center.x,-base,-center.z);
     pivot.position.y = layout.hover || 0;
     const dye = new T.Color(variant[1]);
-    if (enemy.rank && !enemy.abyss) dye.lerp(new T.Color(enemy.color),.12*enemy.rank);
-    const grade = enemy.keeper ? .78 : .27 + (enemy.rank || 0)*.09;
+    if(evolved)dye.offsetHSL(form.hue,0,0);
+    else if (enemy.rank && !enemy.abyss) dye.lerp(new T.Color(enemy.color),.12*enemy.rank);
+    const grade = evolved ? (form.boss?.92:.52) : enemy.keeper ? .78 : .27 + (enemy.rank || 0)*.09;
     const materials = new Map(), skeletons = new Set();
     model.traverse(mesh=>{
       if (!mesh.isMesh) return;
       const own = original=>{
-        if (!materials.has(original)) materials.set(original,materialFor(original,dye,grade));
+        if (!materials.has(original)) materials.set(original,materialFor(original,dye,grade,evolved));
         return materials.get(original);
       };
       mesh.material = Array.isArray(mesh.material) ? mesh.material.map(own) : own(mesh.material);
@@ -135,7 +201,7 @@ export class RealmCreatureModels {
         skeletons.add(mesh.skeleton);
       }
     });
-    if (enemy.abyssBoss) {
+    if (enemy.abyssBoss && !evolved) {
       const head = model.getObjectByName('Head');
       if (head) {
         this.visor ||= buildKeeperVisor();
@@ -145,6 +211,23 @@ export class RealmCreatureModels {
         socket.matrixAutoUpdate = false;
         head.add(socket);
       }
+    }
+    let crest=null;
+    if(evolved&&form.crest){
+      const key=form.crest*3+form.emblem;
+      if(!this.crests.has(key))this.crests.set(key,buildEvolutionCrest(form.crest,form.emblem,this.crestMaterials));
+      crest=this.crests.get(key).clone(true);
+      for(const piece of crest.children)if(piece.isMesh){
+        const original=piece.material;
+        const coated=original.clone();
+        coated.color.lerp(dye,original===this.crestMaterials.light?.57:.48);
+        coated.transparent=true;
+        piece.material=coated;
+        materials.set(original,coated);
+      }
+      crest.position.y=(layout.hover||0)+height*.73;
+      crest.scale.setScalar(Math.min(1.35,height*.52));
+      group.add(crest);
     }
     const mixer = new T.AnimationMixer(model), actions = {};
     for (const [name,clip] of Object.entries(clips)) {
@@ -157,7 +240,9 @@ export class RealmCreatureModels {
     actions.idle.play();
     actions.idle.time = enemy.id * .19 % clips.idle.duration;
     mixer.update(0);
-    return {group,model,pivot,enemy,layout,mixer,actions,skeletons,dye,realmCreature:true,importedCreature:true,
+    const labelY=evolved ? (height+(layout.hover||0)+(crest ? .46 : .35))*viewScale : undefined;
+    return {group,model,pivot,enemy,layout,mixer,actions,skeletons,dye,crest,crestY:crest?.position.y,labelY,
+      realmCreature:true,importedCreature:true,
       materials:[...materials.values()],sourceScale:fit,eyes:[],pose:'idle',sequence:-1,lastX:enemy.x,lastZ:enemy.z};
   }
 
@@ -172,7 +257,7 @@ export class RealmCreatureModels {
       current.time < current.getClip().duration;
     let pose = 'idle';
     if (dead) pose = 'death';
-    else if (newSwing) pose = enemy.keeper && actions.heavy && enemy.sequence%2===0 ? 'heavy' : 'attack';
+    else if (newSwing) pose = (enemy.keeper||enemy.type==='boss') && actions.heavy && enemy.sequence%2===0 ? 'heavy' : 'attack';
     else if ((windup || continuing) && (view.pose==='attack' || view.pose==='heavy')) pose = view.pose;
     else if (enemy.frozen>0 && actions.hit) pose = 'hit';
     else if (moving && actions.move) pose = 'move';
@@ -192,6 +277,11 @@ export class RealmCreatureModels {
     pivot.position.y = (hover + (hover ? .13 * Math.sin(time*2.7+enemy.id) : 0)) * (1-dying);
     pivot.rotation.x = T.MathUtils.damp(pivot.rotation.x,-(layout.pitch || 0)*wind,7,dt);
     pivot.rotation.z = dead && !actions.death ? dying*.52 : 0;
+    if(view.crest){
+      view.crest.position.y=view.crestY+pivot.position.y-hover-dying*.4;
+      view.crest.rotation.x=pivot.rotation.x;
+      view.crest.rotation.z=Math.sin(time*2.1+enemy.id*.55)*.07+dying*.4;
+    }
     mixer.update(enemy.frozen>0 && !dead ? dt*.22 : dt);
     for (const material of view.materials) {
       material.opacity = T.MathUtils.clamp(1-enemy.spawnGrace/.75,0,1)*(1-dying);
@@ -224,5 +314,8 @@ export class RealmCreatureModels {
       Object.values(this.visor.materials).forEach(material=>material.dispose());
     }
     this.assets.clear();
+    for(const template of this.crests.values())template.traverse(piece=>piece.geometry?.dispose());
+    this.crests.clear();
+    Object.values(this.crestMaterials).forEach(material=>material.dispose());
   }
 }
