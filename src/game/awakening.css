@@ -20,5 +20,9 @@
 .awakening-4 .awakening-icon{background:radial-gradient(ellipse at 50% 30%,#ffd78f44,transparent 66%),linear-gradient(145deg,#46342b,#181726)}
 .awakening-4 .awakening-icon:before{background:linear-gradient(#fff7da,#f7b660);clip-path:polygon(64% 1%,72% 45%,50% 77%,42% 76%,25% 98%,18% 91%,36% 70%,34% 60%)}
 .awakening-5 .awakening-icon:before{inset:7px;background:linear-gradient(#eaffff,#6fd9ff);clip-path:polygon(49% 0,55% 35%,77% 13%,69% 40%,100% 44%,66% 52%,91% 77%,60% 65%,53% 100%,45% 65%,14% 90%,32% 58%,0 51%,36% 44%,13% 17%,43% 35%)}
+.awakening-6 .awakening-icon{background:radial-gradient(ellipse at 45% 45%,#7162ad,#281d45 42%,#111022 74%)}
+.awakening-6 .awakening-icon:before{inset:12%;clip-path:polygon(8% 18%,41% 34%,62% 6%,55% 39%,90% 24%,69% 53%,96% 69%,58% 64%,50% 94%,36% 65%,9% 83%,27% 53%);background:linear-gradient(138deg,#fcf1ff 15%,#dbc0ff 45%,#8e70e6 69%,#624689)}
+.awakening-6 .awakening-icon:after{content:'';position:absolute;inset:12%;background:radial-gradient(circle at 83% 12%,#e8c6ff 0 2%,transparent 3%),radial-gradient(circle at 84% 80%,#c1a0ff 0 3%,transparent 4%),radial-gradient(circle at 21% 92%,#ebdcff 0 2%,transparent 3%)}
 @media(max-width:1100px){.skill-dock{gap:14px}.dodge-hint{display:none}.skill-slot{width:56px;height:56px}.skill-slot .item-art{width:54px;height:54px}}
 @media(max-width:620px){.skill-slot{width:42px;height:45px}.skill-slot .item-art{width:40px;height:43px}.skill-slots{gap:5px}.skill-name{font-size:8px;letter-spacing:-.06em}.basic-hint{display:none}.skill-dock{bottom:58px}.awakening-slot.locked .cooldown-text{font-size:10px}}
+@media(max-width:390px){.skill-slot{width:36px;height:43px}.skill-slot .item-art{width:34px;height:41px}.skill-slots{gap:4px}}

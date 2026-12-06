@@ -165,7 +165,7 @@ export class GameActors {
     for (const m of view.materials) if (m.emissive) m.emissive.setRGB(p.hurtFlash > 0 ? .16 : 0, 0, 0);
     for (const [id, v] of this.enemies) {
       const e = this.state.enemies[id];
-      if (e!==v.enemy) {this.release(v);this.enemies.delete(id);continue;}
+      if (e!==v.enemy||e.erased) {this.release(v);this.enemies.delete(id);continue;}
       if (v.realmCreature) {
         if(e.hp<=0 && e.deathAge>=1.2){this.release(v);this.enemies.delete(id);continue;}
         v.group.visible=Math.hypot(e.x-p.x,e.z-p.z)<50;

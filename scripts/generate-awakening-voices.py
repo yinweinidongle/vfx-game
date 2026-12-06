@@ -1,4 +1,5 @@
 """Build-time Doubao TTS. Credentials stay in memory / caller environment, never in game assets."""
+import argparse
 import base64
 import getpass
 import json
@@ -14,13 +15,26 @@ VOICES = [
     ('ice', '霜落，雷鸣！', 'zh_female_gaolengyujie_uranus_bigtts', '请用冷静高傲的女弓箭手声音，克制但有压迫感地念出终极技能台词，两段短句干净利落。只念台词，不要旁白，不要背景音。'),
     ('cultivator', '诸天，听令！', 'zh_female_cancan_uranus_bigtts', '请用威严沉稳的女仙尊声音，像向天地下达敕令一样念这句短台词，前半庄重，后半坚定有力。只念台词，不要旁白，不要背景音。'),
 ]
+ASCENDANT = [
+    ('heaven', '一刃，镇山河！', '三字收尾坚决，重音放在「镇」，像举起天刃后一击劈落。'),
+    ('glacial', '万象，尽封！', '短促、冷冽又克制，第二段更重，像瞬间封住全场。'),
+]
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--ascendant', action='store_true', help='Generate H and J takes for all three classes')
+    args = parser.parse_args()
     key = os.environ.get('DOUBAO_API_KEY') or getpass.getpass('Doubao API key (not saved): ')
     headers = {'X-Api-Key': key, 'X-Api-Resource-Id': 'seed-tts-2.0', 'Content-Type': 'application/json'}
     OUT.mkdir(parents=True, exist_ok=True)
-    manifest = []
-    for kind, text, speaker, direction in VOICES:
+    manifest_path = ROOT / 'docs/game/awakening-voices.json'
+    manifest = json.loads(manifest_path.read_text())['voices'] if manifest_path.exists() else []
+    records = (
+        [(f'{kind}-{skill}', kind, skill, text, speaker, f'{direction} {action}')
+         for skill, text, action in ASCENDANT for kind, _, speaker, direction in VOICES]
+        if args.ascendant else [(kind, kind, 'thunder', text, speaker, direction)
+                               for kind, text, speaker, direction in VOICES])
+    for voice, kind, skill, text, speaker, direction in records:
         headers['X-Api-Request-Id'] = str(uuid.uuid4())
         payload = {'user': {'uid': 'frostbound-asset-build'}, 'req_params': {'text': text, 'speaker': speaker,
             'audio_params': {'format': 'mp3', 'sample_rate': 24000, 'bit_rate': 128000, 'speech_rate': 3},
@@ -38,10 +52,12 @@ def main():
                 success |= result.get('code') == 20000000
         data = b''.join(chunks)
         if not success or len(data) < 1000: raise RuntimeError('Incomplete audio; no asset written.')
-        path = OUT / f'{kind}-v1.mp3'
+        path = OUT / f'{voice}-v1.mp3'
         path.write_bytes(data)
-        manifest.append({'class': kind, 'text': text, 'speaker': speaker, 'direction': direction, 'bytes': len(data), 'path': str(path.relative_to(ROOT))})
-        print(f'{kind}: saved {len(data)} bytes', flush=True)
-    (ROOT / 'docs/game/awakening-voices.json').write_text(json.dumps({'provider': 'Doubao seed-tts-2.0', 'voices': manifest}, ensure_ascii=False, indent=2)+'\n')
+        relative_path = str(path.relative_to(ROOT))
+        manifest = [record for record in manifest if record['path'] != relative_path]
+        manifest.append({'class': kind, 'skill': skill, 'text': text, 'speaker': speaker, 'direction': direction, 'bytes': len(data), 'path': relative_path})
+        print(f'{voice}: saved {len(data)} bytes', flush=True)
+    manifest_path.write_text(json.dumps({'provider': 'Doubao seed-tts-2.0', 'voices': manifest}, ensure_ascii=False, indent=2)+'\n')
 
 if __name__ == '__main__': main()

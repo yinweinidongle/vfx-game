@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { GameState,readSave } from '../src/game/GameState.js';
-import { SKILLS,ENCOUNTERS,isLand,heightAt } from '../src/game/GameData.js';
+import { SKILLS,ENCOUNTERS,ERASE_INDEX,isLand,heightAt } from '../src/game/GameData.js';
 import { GameThunderVFX } from '../src/game/GameThunderVFX.js';
 import { GameSkillCamera } from '../src/game/GameSkillCamera.js';
 import { AWAKENING_STYLES } from '../src/game/AwakeningConfig.js';
 import { GameUI } from '../src/game/GameUI.js';
+import { GameEraseVFX, ERASE_ASH_DURATION } from '../src/game/GameEraseVFX.js';
 
 function arena(kind='sword',level=30,count=3){
   const s=new GameState(kind);s.save.level=level;s.recalculate();s.stats.crit=0;s.started=new Set(ENCOUNTERS.map(e=>e.id));
@@ -14,6 +15,55 @@ function arena(kind='sword',level=30,count=3){
   return s;
 }
 function run(s,seconds,step=()=>{}){for(let i=0;i<Math.ceil(seconds*60);i++){s.update(1/60,{dx:0,dz:0});step(i);}}
+
+test('K unlocks at 100 and immediately defeats only the selected onscreen enemies',()=>{
+  const s = arena('sword',99);
+  const [boss, add, offscreen] = s.enemies;
+  Object.assign(boss,{type:'boss',maxHp:1e12,hp:1e12,defense:1e12});
+  const energy = s.player.energy;
+  assert.equal(s.cast(ERASE_INDEX,0,0,[boss.id]),false);
+  assert.equal(s.player.energy,energy);
+  s.save.level = 100;
+  s.recalculate();
+  const full = s.player.energy;
+  assert.equal(s.cast(ERASE_INDEX,0,0,[]),false);
+  assert.equal(s.player.energy,full);
+  assert.equal(s.player.cooldowns[ERASE_INDEX],0);
+  assert.ok(s.cast(ERASE_INDEX,0,0,[boss.id,add.id,boss.id]));
+  assert.equal(boss.hp,0);
+  assert.equal(add.hp,0);
+  assert.equal(offscreen.hp,offscreen.maxHp);
+  assert.equal(s.save.kills,2);
+  assert.equal(s.save.xp,2);
+  assert.equal(s.player.energy,full-SKILLS[ERASE_INDEX].cost);
+  assert.equal(s.player.cooldowns[ERASE_INDEX],SKILLS[ERASE_INDEX].cooldown);
+  assert.deepEqual(s.events.find(e=>e.type==='erase').enemies,[boss,add]);
+  assert.equal(s.events.filter(e=>e.type==='death').length,2);
+  assert.equal(s.cast(ERASE_INDEX,0,0,[offscreen.id]),false);
+});
+
+test('K ash samples the posed mesh in world space and releases the draw range after fading',()=>{
+  const group = new T.Group();
+  const model = new T.Mesh(new T.BoxGeometry(), new T.MeshBasicMaterial());
+  const actor = new T.Group();
+  actor.position.set(8,3,-5);
+  actor.add(model);
+  const enemy = {id:0,x:8,z:-5,scale:1};
+  const fx = new GameEraseVFX(group,{enemies:new Map([[0,{group:actor}]])});
+  fx.emit([enemy]);
+  assert.ok(fx.points.visible);
+  assert.ok(fx.geometry.drawRange.count>80);
+  for(let i=0;i<fx.geometry.drawRange.count;i++){
+    const x = fx.positions.getX(i), y = fx.positions.getY(i), z = fx.positions.getZ(i);
+    assert.ok(Math.abs(x-8)<=.5 && Math.abs(y-3)<=.5 && Math.abs(z+5)<=.5);
+  }
+  fx.update(ERASE_ASH_DURATION);
+  assert.equal(fx.points.visible,false);
+  assert.equal(fx.geometry.drawRange.count,0);
+  fx.dispose();
+  model.geometry.dispose();
+  model.material.dispose();
+});
 
 test('G unlocks exactly at 30, old saves inherit it, and failed casts never consume resources',()=>{
   const s=arena('ice',29),energy=s.player.energy;

@@ -4,7 +4,7 @@ import { GameLootLabels } from './GameLootLabels.js';
 import * as T from 'three';
 import { GameBoonPicker } from './GameBoonPicker.js';
 import { reincarnationStage } from './ReincarnationForms.js';
-import { CLASSES, INTERACTABLES, ITEMS, SKILLS, ZONES, zoneAt, heightAt } from './GameData.js';
+import { CLASSES, ERASE_INDEX, INTERACTABLES, ITEMS, SKILLS, ZONES, zoneAt, heightAt } from './GameData.js';
 import { itemIcon } from './GameIcons.js';
 import { GameMap } from './GameMap.js';
 import { openRealmAtlas, openRealmMap } from './RealmAtlas.js';
@@ -21,7 +21,7 @@ export class GameUI {
     const p = CLASSES[this.state.kind];
     const cycles=this.state.save.challenge, adaptation=reincarnationStage(cycles);
     const reincarnation=`<div class="reincarnation-status" title="第 ${adaptation.next.toLocaleString()} 次轮回解锁下一组怪物形态"><span>轮回 <b>${cycles.toLocaleString()}</b></span>${adaptation.name?`<small>${adaptation.name}</small>`:''}</div>`;
-    const skillMarkup=SKILLS.map((s,i)=>{const awakening=i>=3,name=awakening?awakeningStyle(this.state.kind,i).name:s.name;return `<button class="skill-slot ${awakening?`awakening-slot awakening-${i}`:''}" data-skill="${i}" title="${name} · 消耗 ${s.cost} 灵力 · ${s.description}" aria-label="${name}（${s.key}）">${awakening?'<span class="awakening-icon" aria-hidden="true"></span>':itemIcon(s.icon)}<i class="cooldown-mask"></i><strong class="cooldown-text"></strong><kbd>${s.key}</kbd><span class="skill-name">${name}</span><small class="mana-cost">${s.cost}</small></button>`;}).join('');
+    const skillMarkup=SKILLS.map((s,i)=>{const awakening=i>=3,name=awakening&&i!==ERASE_INDEX?awakeningStyle(this.state.kind,i).name:s.name;return `<button class="skill-slot ${awakening?`awakening-slot awakening-${i}`:''}" data-skill="${i}" title="${name} · 消耗 ${s.cost} 灵力 · ${s.description}" aria-label="${name}（${s.key}）">${awakening?'<span class="awakening-icon" aria-hidden="true"></span>':itemIcon(s.icon)}<i class="cooldown-mask"></i><strong class="cooldown-text"></strong><kbd>${s.key}</kbd><span class="skill-name">${name}</span><small class="mana-cost">${s.cost}</small></button>`;}).join('');
     document.querySelector('#game-hud').innerHTML = `
       <section class="hero-status"><div class="hero-medallion">${itemIcon(p.icon)}<b id="hero-level">1</b></div><div class="hero-vitals"><div class="hero-name"><strong>${p.name}</strong><span class="wallet-readout"><span id="hero-gold">0 灵石</span><b id="stone-gain" hidden></b></span></div><div class="hp-track"><i id="hp-fill"></i><span id="hp-label"></span></div><div id="shield-status" hidden><div class="shield-track"><i id="shield-fill"></i></div><small id="shield-label"></small></div><div class="energy-track"><i id="energy-fill"></i></div><small id="energy-label"></small><div class="stamina-track"><i id="stamina-fill"></i></div>${reincarnation}</div></section>
       <section class="quest-card"><span class="kicker">当前旅程</span><h2 id="quest-title"></h2><p id="quest-text"></p><div class="quest-route"><span id="quest-distance"></span><button id="route-toggle" title="切换路线提示（V）">引路 <kbd>V</kbd></button></div><div id="encounter-status" hidden><span></span><small></small></div></section>
@@ -84,7 +84,7 @@ export class GameUI {
     this.dialog.querySelector('#volume-setting').oninput = e => this.game.configure({ volume: Number(e.target.value) }); this.dialog.querySelector('#shake-setting').onchange = e => this.game.configure({ shake: e.target.checked }); this.dialog.querySelector('#camera-setting').onchange=e=>this.game.configure({skillCamera:e.target.checked});this.dialog.querySelector('#route-setting').onchange=e=>this.game.configure({route:e.target.checked});this.dialog.querySelector('#music-setting').onchange=e=>this.game.configure({musicMuted:!e.target.checked});this.dialog.querySelector('#settings-done').onclick = () => this.close();
   }
   tutorial() {
-    this.open(`<span class="kicker">旅途须知</span><h1>风雪已至，向前而行。</h1><div class="tutorial-grid"><article><kbd>W A S D</kbd><h3>探索世界</h3><p>键盘移动，右键指定位置；金色路线指引当前目标，V 可开关。靠近灯台、宝箱或封印，按 F 交互。</p></article><article><kbd>鼠标左键</kbd><h3>连贯进攻</h3><p>按住左键，自动锁定附近敌人；鼠标附近的目标优先。Q 追踪冰箭、E 远程剑气、R 法相齐射与陨星。30 级 G 全场落雷，35 级 H 巨刃镇岳，40 级 J 冰暴领域。技能镜头可通过移动或闪避结束。</p></article><article><kbd>Space / C</kbd><h3>攻守取舍</h3><p>红色区域是敌人的攻击预警。闪避短暂无敌；回春恢复生命。留意耐力与灵力。夜间敌人赤目狂暴，伤害与追击速度增强，黎明时恢复。</p></article><article><kbd>I / B / M / Esc</kbd><h3>整备与成长</h3><p>Tab 分配可积攒的修行点。I 打开行囊穿戴装备；B 打开商会，在安全灯台可购买、强化至 +20、继承史诗与太初强化或提升修行。M 查看地图与悬赏。在灯台旁打开「秘境」，可渡往三处新关卡。</p></article></div><button class="primary" id="tutorial-done">踏入霜界 <span>→</span></button>`);
+    this.open(`<span class="kicker">旅途须知</span><h1>风雪已至，向前而行。</h1><div class="tutorial-grid"><article><kbd>W A S D</kbd><h3>探索世界</h3><p>键盘移动，右键指定位置；金色路线指引当前目标，V 可开关。靠近灯台、宝箱或封印，按 F 交互。</p></article><article><kbd>鼠标左键</kbd><h3>连贯进攻</h3><p>按住左键，自动锁定附近敌人；鼠标附近的目标优先。Q 追踪冰箭、E 远程剑气、R 法相齐射与陨星。30 级 G 全场落雷，35 级 H 巨刃镇岳，40 级 J 冰暴领域，100 级 K 抹杀镜头内的怪物。技能镜头可通过移动或闪避结束。</p></article><article><kbd>Space / C</kbd><h3>攻守取舍</h3><p>红色区域是敌人的攻击预警。闪避短暂无敌；回春恢复生命。留意耐力与灵力。夜间敌人赤目狂暴，伤害与追击速度增强，黎明时恢复。</p></article><article><kbd>I / B / M / Esc</kbd><h3>整备与成长</h3><p>Tab 分配可积攒的修行点。I 打开行囊穿戴装备；B 打开商会，在安全灯台可购买、强化至 +20、继承史诗与太初强化或提升修行。M 查看地图与悬赏。在灯台旁打开「秘境」，可渡往三处新关卡。</p></article></div><button class="primary" id="tutorial-done">踏入霜界 <span>→</span></button>`);
     this.dialog.querySelector('#tutorial-done').onclick = () => this.close();
   }
   inventory(){if(!this.game.lootReveal?.active)this.gearUI.inventory();}
@@ -251,11 +251,15 @@ export class GameUI {
       if(battle){battleHUD.title=`第 ${s.challenge+1} 轮 · 基础防御 ${Math.round(battle.profile.defense)}`;const alive=this.state.enemies.filter(e=>e.encounter===battle.encounter.id&&e.hp>0);battleHUD.querySelector('span').textContent=`${battle.encounter.name} · 第 ${Math.max(1,battle.wave+1)} / ${battle.waves.length} 波`;battleHUD.querySelector('small').textContent=`敌境 Lv.${battle.profile.level} · ${alive.length} 敌人${alive.some(e=>e.elite)?' · 精英 '+alive.filter(e=>e.elite).length:''}${battle.nextIn>=0?' · 援军将至':''}`;}
       [...this.skillButtons, document.querySelector('#heal-button')].forEach((b,i) => {
         const skill=SKILLS[i],time=skill?p.cooldowns[i]:p.potion,duration=skill?skill.cooldown*(1-stats.haste):18,locked=skill?.unlockLevel>s.level;
-        const hasTarget=i>=3?this.state.enemies.some(e=>e.hp>0&&e.state!=='return'&&(e.spawnGrace||0)<=0&&Math.hypot(e.x-p.x,e.z-p.z)<=32):!!this.state.lockedTarget;
+        const hasTarget=i===ERASE_INDEX
+          ? !locked && p.energy>=skill.cost && time<=.1 && this.game.onscreenEnemies(true)
+          : i>=3&&skill
+            ? this.state.enemies.some(e=>e.hp>0&&e.state!=='return'&&(e.spawnGrace||0)<=0&&Math.hypot(e.x-p.x,e.z-p.z)<=32)
+            : !!this.state.lockedTarget;
         const unavailable=skill?(locked||(i>=3&&this.state.awakening.active)||p.energy<skill.cost||!hasTarget||time>.1):(p.hp>=stats.hp||time>.1);
         b.querySelector('.cooldown-mask').style.height=`${time/duration*100}%`;b.querySelector('.cooldown-text').textContent=locked?`Lv.${skill.unlockLevel}`:time>.1?time.toFixed(time<1?1:0):'';
         b.classList.toggle('unavailable',unavailable);b.classList.toggle('locked',locked);b.setAttribute('aria-disabled',String(unavailable));
-        if(i>=3)b.classList.toggle('awakening-ready',!unavailable);
+        if(i>=3&&skill)b.classList.toggle('awakening-ready',!unavailable);
       });
       const boss = this.state.realms.realm ? this.state.realms.keeper : this.state.boss, element = document.querySelector('.boss-status');
       element.hidden = !boss || boss.hp<=0;

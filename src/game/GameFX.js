@@ -19,6 +19,7 @@ import { GameSkillResonance } from './GameSkillResonance.js';
 import { GameThunderVFX } from './GameThunderVFX.js';
 import { GameSpiritBolts, isSpiritBolt } from './GameSpiritBolts.js';
 import { TaichuMeteorVFX } from './TaichuMeteorVFX.js';
+import { GameEraseVFX } from './GameEraseVFX.js';
 
 const N=96,SHARDS=600;
 const PALETTE={enemy:'#d069a5',arrow:'#79ddff',frost:'#70dfff',spirit:'#a6a3ff',slash:'#8aa0ff',star:'#ffd29a',heal:'#8aefbf'};
@@ -27,6 +28,7 @@ const crystalMaterial=()=>new T.ShaderMaterial({transparent:true,depthWrite:fals
 export class GameFX {
   constructor(scene, camera, state, actors) {
     this.scene = scene; this.camera = camera; this.state = state; this.actors = actors; this.group = new T.Group(); scene.add(this.group);
+    this.erasure = new GameEraseVFX(this.group, actors);
     this.dummy = new T.Object3D(); this.color = new T.Color(); this.point = new T.Vector3(); this.view = new T.Vector3(); this.side = new T.Vector3(); this.direction = new T.Vector3();
     this.projectileTrails=new GameProjectileTrails(this.group,camera);this.motion=new T.Vector3();this.yAxis=new T.Vector3(0,1,0);this.zAxis=new T.Vector3(0,0,1);
     this.spiritBolts=state.kind==='cultivator'?new GameSpiritBolts(this.group,camera,state,this.projectileTrails):null;
@@ -125,6 +127,8 @@ export class GameFX {
     this.baseLightPosition.set(x, heightAt(x, z) + 2, z); this.baseLightColor.copy(color); this.lightAge = .2;
   }
   handle(event) {
+    if(event.type==='erase')this.erasure.emit(event.enemies);
+    if(event.type==='revive'||event.type==='realmTravel')this.erasure.clear();
     this.loot.handle(event);this.thunder.handle(event);this.ascendant.handle(event);
     this.spiritBolts?.handle(event);
     this.fervor.handle(event);this.shield.handle(event);this.resonance.handle(event);
@@ -163,6 +167,7 @@ export class GameFX {
     }
   }
   update(dt, lootDt = dt, presentingLoot = false) {
+    this.erasure.update(dt);
     this.thunder.update(dt);this.ascendant.update(dt);this.loot.update(lootDt,presentingLoot);this.taichuMeteor.update(this.state.time);
     const t=this.state.time;this.blade.group.visible=false;this.haloBolts.update(t);this.projectileTrails.update(dt,t,this.state.projectiles);
     this.spiritBolts?.update(dt);
@@ -248,6 +253,7 @@ export class GameFX {
     this.warnings.count = count; this.warnings.instanceMatrix.needsUpdate = true; this.warnings.geometry.attributes.aProgress.needsUpdate = true;
   }
   dispose() {
+    this.erasure.dispose();
     this.thunder.dispose();this.ascendant.dispose();this.loot.dispose();this.taichuMeteor.dispose();
     this.spiritBolts?.dispose();
     this.shield.dispose();this.resonance.dispose();this.fervor.dispose();this.projectileTrails.dispose();for(const s of this.bladePool)s.trail.dispose();this.blade.dispose(); this.storm.dispose(); this.portal.dispose(); this.targetSeal.dispose(); this.halo?.dispose();this.haloBolts.dispose();

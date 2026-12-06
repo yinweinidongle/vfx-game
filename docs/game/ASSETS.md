@@ -81,6 +81,7 @@ npm run build
 - 雷电四列图集：`public/game/art/awakening/lightning-v1.webp`，1254 × 1254，线性采样黑底亮度遮罩。由 GLSL 选择列、着色、控制出现与消散，底图本身不代替实时世界坐标与命中计算。
 - 以上四图均用内置 image_gen 生成，提示词逐条保存在 [AWAKENING-ART-PROMPTS.md](AWAKENING-ART-PROMPTS.md)。WebP 仅用于运行时压缩，未人工重画生成图。
 - 三职业语音：`public/game/audio/awakening/{sword,ice,cultivator}-v1.mp3`，豆包 seed-tts-2.0，24 kHz / 128 kbps。剑客「一剑，敕雷！」、弓手「霜落，雷鸣！」、修士「诸天，听令！」，时长约 1.58 / 1.82 / 1.58 秒。
+- 天刃镇岳 H 与万象冰劫 J 各有三职业配音，文件后缀分别为 `-heaven-v1.mp3` 和 `-glacial-v1.mp3`。台词为「一刃，镇山河！」和「万象，尽封！」。
 - 语音的音色、原文、表演指令见 [awakening-voices.json](awakening-voices.json)。生成脚本 `scripts/generate-awakening-voices.py` 通过调用者环境变量或不回显输入读取密钥，只在制作时调用服务；网页仅加载成品音频，没有生成服务凭据。
 - 接口依据：[豆包 HTTP V3 文档](https://docs.volcengine.com/docs/doubao-voice/http-chunked-sse-unidirectional-streaming-v3?lang=zh)、[官方音色表](https://docs.volcengine.com/docs/doubao-voice/tone-list-3?lang=zh)。三音色均从官方列表核对；没有使用声音复刻或指定真人仿声。
 

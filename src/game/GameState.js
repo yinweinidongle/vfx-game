@@ -1,6 +1,6 @@
 import {REGIONS, bountyProgress} from './RegionBounties.js';
 import { advanceLoot } from './LootMotion.js';
-import { BOONS, CLASSES, ENCOUNTERS, INTERACTABLES, ITEMS, SAVE_KEY, SKILLS, chapterAllows, clamp, distance, heightAt, isLand, segmentDistance, zoneAt } from './GameData.js';
+import { BOONS, CLASSES, ENCOUNTERS, ERASE_INDEX, INTERACTABLES, ITEMS, SAVE_KEY, SKILLS, chapterAllows, clamp, distance, heightAt, isLand, segmentDistance, zoneAt } from './GameData.js';
 import { attackGrowth, projectileColor, MAX_FERVOR } from './AttackGrowth.js';
 import { GameFervorVolley } from './GameFervorVolley.js';
 import { GameHaloVolley } from './GameHaloVolley.js';
@@ -210,11 +210,12 @@ export class GameState {
     }
     return target;
   }
-  cast(index, aimX, aimZ) {
+  cast(index, aimX, aimZ, visibleIds) {
     const p = this.player, skill = SKILLS[index];
     if (!skill || this.dead || p.dash > 0 || p.cooldowns[index] > 0 || (this.awakening.active&&this.awakening.age<.5)) return false;
     if(skill.unlockLevel&&this.save.level<skill.unlockLevel){this.emit('toast',{text:`角色达到 ${skill.unlockLevel} 级后，解锁 ${skill.key} · ${skill.name}。`});return false;}
     if(index>=3&&this.awakening.active)return false;
+    if(index===ERASE_INDEX)return this.castErase(visibleIds);
     const target=index>=3?this.enemies.filter(e=>e.hp>0&&e.state!=='return'&&(e.spawnGrace||0)<=0&&distance(e,p)<=AWAKENING_RANGE).sort((a,b)=>distance(a,p)-distance(b,p))[0]:this.aimTarget(aimX,aimZ,26);
     if(!target){this.emit('toast',{text:'附近暂无可攻击的敌人，技能与灵力已保留。'});return false;}
     this.lockedTarget=target;aimX=target.x;aimZ=target.z;
@@ -247,6 +248,36 @@ export class GameState {
     this.taichuSet.request(target,index>=3?.50:0);
     this.fervorVolley.request(target);this.emit('cast', { index,spiritLevel:this.spirit.level,skillStage:this.spirit.stage,skillAccent:this.spirit.accent }); return true;
   }
+  castErase(visibleIds) {
+    const targets = [];
+    for (const id of new Set(visibleIds)) {
+      const enemy = this.enemies[id];
+      if (enemy?.hp > 0) targets.push(enemy);
+    }
+    if (!targets.length) {
+      this.emit('toast', {text:'当前画面内没有可抹杀的怪物。'});
+      return false;
+    }
+    const p = this.player, skill = SKILLS[ERASE_INDEX];
+    if (p.energy < skill.cost) {
+      this.emit('toast', {text:'灵力不足，普通攻击与时间流逝可以恢复灵力。'});
+      return false;
+    }
+    p.energy -= skill.cost;
+    p.regenLock = 1.4;
+    p.cooldowns[ERASE_INDEX] = skill.cooldown * (1 - this.stats.haste);
+    p.action = 'cast';
+    p.actionTime = 0;
+    this.emit('cast', {index:ERASE_INDEX});
+    this.emit('erase', {enemies:targets});
+    // Resolve visible adds before a boss can end its encounter.
+    for (const enemy of targets) {
+      enemy.hp = 0;
+      enemy.erased = true;
+    }
+    for (const enemy of targets) this.finishEnemy(enemy);
+    return true;
+  }
   dodge(dx, dz) {
     const p = this.player; if (this.dead || p.stamina < 35 || p.dash > 0) return false;
     const len = Math.hypot(dx, dz); p.dashX = len ? dx / len : Math.sin(p.yaw); p.dashZ = len ? dz / len : Math.cos(p.yaw);
@@ -271,18 +302,19 @@ export class GameState {
     // Echoes, area ticks and spell bolts must never refill the entire pool.
     if(style?.primary&&!style.echo&&!style.fervor&&this.time-this.player.energyHitAt>=.45){this.player.energy=Math.min(this.stats.energyMax,this.player.energy+1);this.player.energyHitAt=this.time;}
     this.emit('hit', { x: enemy.x, z: enemy.z, damage, critical, element, scale: enemy.scale,enemyId:enemy.id,primary:style?.primary,color:style?.color,radiance:style?.radiance,tier:style?.tier??this.growth.tier,echo:style?.echo,fervor:style?.fervor,finisher:style?.finisher,finishTier:style?.finishTier,finishRadius:style?.finishRadius,fervorSplash:style?.fervorSplash,spiritLevel:style?.spiritLevel||0,skillStage:style?.skillStage||0,skillAccent:style?.skillAccent,forgeLevel:style?.forgeLevel||0 });
-    if (enemy.hp === 0) {
-      enemy.state = 'dead'; this.save.kills++; this.gainXP(enemy.xp);
-      this.drops.push({x:enemy.x, z:enemy.z, age:0, alive:true});
-      const misses = this.save.gearPity;
-      this.gear.drop(enemy);
-      dropSpiritStones(this, enemy);
-      dropAbyssBook(this, enemy, misses);
-      this.emit('death', {enemy});
-      if(enemy.realm) this.realms.onDeath(enemy);
-      else this.encounters.onDeath(enemy);
-      this.saveDirty = true;
-    }
+    if (enemy.hp === 0) this.finishEnemy(enemy);
+  }
+  finishEnemy(enemy) {
+    enemy.state = 'dead'; this.save.kills++; this.gainXP(enemy.xp);
+    this.drops.push({x:enemy.x, z:enemy.z, age:0, alive:true});
+    const misses = this.save.gearPity;
+    this.gear.drop(enemy);
+    dropSpiritStones(this, enemy);
+    dropAbyssBook(this, enemy, misses);
+    this.emit('death', {enemy});
+    if(enemy.realm) this.realms.onDeath(enemy);
+    else this.encounters.onDeath(enemy);
+    this.saveDirty = true;
   }
   hurt(damage,source=null) {
     const p = this.player; if (this.dead || p.invulnerable > 0) return;

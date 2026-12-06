@@ -1,8 +1,9 @@
 import { gameMusic } from './GameMusic.js';
 import { LootSound } from './LootSound.js';
+import { awakeningStyle } from './AwakeningConfig.js';
 /** Local instrumental music and responsive synthesized combat SFX. */
 export class GameAudio {
-  constructor(volume = .5) { this.volume = volume; this.context = null; this.nextNote = 0; this.noteIndex = 0; this.loot = new LootSound(this); }
+  constructor(volume = .5) { this.volume = volume; this.context = null; this.nextNote = 0; this.noteIndex = 0; this.loot = new LootSound(this); this.awakeningVoices=new Map(); }
   start() {
     if(this.disposed)return;
     if (!this.context) {
@@ -53,6 +54,7 @@ export class GameAudio {
     if (type === 'hit') { this.sweep(.13,2400,700,1.8);this.tone(110, .14, .13, 'triangle', .45); this.tone(1900, .12, .025, 'sine', .75); }
     if(type==='slash'){this.sweep(.9,180,4800,2.5);this.tone(110,.9,.16,'triangle',.45);}
     if(type==='frost'){this.sweep(.5,5500,1600,1.4,'highpass');this.tone(1568,.7,.055,'sine',.6);}
+    if(type==='erase'){this.tone(94,.38,.20,'sine',.42);this.sweep(.24,4900,750,1.35);this.sweep(.72,810,1900,.57,'highpass');}
     if (type === 'cast') { this.sweep(.5,500,4000,1.2);this.tone(260, .55, .08, 'triangle', 2); this.tone(780, .4, .05, 'sine', .7); }
     if (type === 'dodge') this.sweep(.23,1400,160,1.5);
     if(type==='shieldHit'){this.tone(640,.18,.055,'sine',1.4);this.sweep(.13,2800,1100,.65);}
@@ -70,16 +72,37 @@ export class GameAudio {
     if (type === 'taichuMeteorImpact') {this.sweep(.69,1720,70,4.4,'lowpass');this.tone(90,.47,.28,'triangle',.41);this.tone(52,.54,.18,'sine',.75);this.sweep(.13,4900,560,1.72,'bandpass');}
   }
   async loadAwakening(kind){
-    try{const response=await fetch(`${import.meta.env.BASE_URL}game/audio/awakening/${kind}-v1.mp3`);if(!response.ok)throw new Error(`HTTP ${response.status}`);const data=await response.arrayBuffer();if(!this.disposed)this.awakeningVoice=await this.context.decodeAudioData(data);}
-    catch(error){console.warn('觉醒语音加载失败：',error.message);}
+    const context=this.context;
+    if(!context)return;
+    await Promise.all([3,4,5].map(async index=>{
+      const {voice}=awakeningStyle(kind,index);
+      try{
+        const response=await fetch(`${import.meta.env.BASE_URL}game/audio/awakening/${voice}-v1.mp3`);
+        if(!response.ok)throw new Error(`HTTP ${response.status}`);
+        const data=await response.arrayBuffer();
+        if(this.disposed)return;
+        const buffer=await context.decodeAudioData(data);
+        if(!this.disposed)this.awakeningVoices.set(voice,buffer);
+      }catch(error){console.warn('觉醒语音加载失败：',voice,error.message);}
+    }));
   }
-  awaken(kind){
+  awaken(kind,index=3){
     this.start();this.stopAwakening();const c=this.context;if(!c||this.disposed)return;
-    const notes=kind==='ice'?[988,1480,1976]:kind==='cultivator'?[147,294,440]:[220,330,880];
-    for(const f of notes)this.tone(f,kind==='cultivator'?1.35:.85,.11,kind==='sword'?'triangle':'sine',kind==='ice'?1.04:.98);
-    this.sweep(.65,380,kind==='ice'?5800:3200,2.5,'bandpass');
-    if(this.awakeningVoice){const source=c.createBufferSource(),gain=c.createGain();source.buffer=this.awakeningVoice;gain.gain.value=3.7;source.connect(gain).connect(this.combat);source.start(c.currentTime+.08);source.onended=()=>{source.disconnect();gain.disconnect();if(this.voice===source)this.voice=null;};this.voice=source;}
-    this.duckUntil=c.currentTime+2.1;gameMusic.duck(.28);
+    if(index===3){
+      const notes=kind==='ice'?[988,1480,1976]:kind==='cultivator'?[147,294,440]:[220,330,880];
+      for(const f of notes)this.tone(f,kind==='cultivator'?1.35:.85,.11,kind==='sword'?'triangle':'sine',kind==='ice'?1.04:.98);
+      this.sweep(.65,380,kind==='ice'?5800:3200,2.5,'bandpass');
+    }else this.play(index===4?'slash':'frost');
+    const buffer=this.awakeningVoices.get(awakeningStyle(kind,index).voice);
+    if(!buffer)return;
+    const source=c.createBufferSource(),gain=c.createGain();
+    source.buffer=buffer;gain.gain.value=3.7;
+    source.connect(gain).connect(this.combat);
+    source.onended=()=>{source.disconnect();gain.disconnect();if(this.voice===source)this.voice=null;};
+    this.voice=source;
+    source.start(c.currentTime+.08);
+    this.duckUntil=c.currentTime+Math.max(2.1,buffer.duration+.24);
+    gameMusic.duck(.28);
   }
   thunder(final=false){this.sweep(final?.8:.4,final?850:1800,55,final?7:4,'lowpass');this.tone(final?48:85,final?.7:.3,final?.35:.16,'triangle',.45);this.sweep(.095,5800,900,final?3.5:2.2,'highpass');}
   stopAwakening(){if(this.voice){try{this.voice.stop();}catch{}this.voice=null;}this.duckUntil=0;gameMusic.duck(1);}

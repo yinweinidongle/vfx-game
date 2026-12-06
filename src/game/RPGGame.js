@@ -15,6 +15,7 @@ import { WorldLighting } from './WorldLighting.js';
 import { GameWorld } from './GameWorld.js';
 import { GameActors } from './GameActors.js';
 import { GameFX } from './GameFX.js';
+import { ERASE_ASH_DURATION } from './GameEraseVFX.js';
 import { GameAudio } from './GameAudio.js';
 import { GameInput } from './GameInput.js';
 import { GameNavigation } from './GameNavigation.js';
@@ -24,7 +25,7 @@ import { GameUI } from './GameUI.js';
 import { AwakeningPresentation } from './AwakeningPresentation.js';
 import { TaichuReveal, TAICHU_REVEAL_TIME } from './TaichuReveal.js';
 import { TAICHU_RARITY } from './EquipmentCatalog.js';
-import { SAVE_KEY, SETTINGS_KEY, heightAt } from './GameData.js';
+import { ERASE_INDEX, SAVE_KEY, SETTINGS_KEY, heightAt } from './GameData.js';
 
 export class RPGGame {
   constructor(kind, save, settings, storage) {
@@ -34,6 +35,9 @@ export class RPGGame {
     this.state = new GameState(kind,save); this.settings=settings; this.container=document.querySelector('#game-world');
     this.scene=new T.Scene();this.scene.background=new T.Color('#8ca9af');this.scene.fog=new T.FogExp2('#8ca9af',.013);
     this.camera=new T.PerspectiveCamera(44,1,.12,260);this.cameraYaw=.65;this.zoom=20;this.cameraTarget=new T.Vector3();this.cameraEye=new T.Vector3();this.cameraSnap=true;this.skillCamera=new GameSkillCamera(this);
+    this.eraseFrustum = new T.Frustum();
+    this.eraseProjection = new T.Matrix4();
+    this.eraseBounds = new T.Box3();
     this.renderer=new T.WebGLRenderer({antialias:false,powerPreference:'high-performance'});this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=.94;
     this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.container.append(this.renderer.domElement);
     this.renderer.info.autoReset=false;this.renderer.setClearColor('#8ca9af');this.composer=new EffectComposer(this.renderer);this.composer.addPass(new RenderPass(this.scene,this.camera));
@@ -90,7 +94,25 @@ export class RPGGame {
     const target=this.state.aimTarget(this.aim.x,this.aim.z,26);this.state.lockedTarget=target;
     if(target){this.targetRing.position.set(target.x,heightAt(target.x,target.z)+.09,target.z);this.targetRing.scale.setScalar(2.5*target.scale);this.targetRing.material.color.set('#f3c77f');}else{this.targetRing.scale.setScalar(1);this.targetRing.material.color.set('#c6f6ed');}
   }
-  cast(index) { if(this.paused||!this.ready||this.lootReveal?.active)return;this.audio.start();this.updateAim();this.state.cast(index,this.aim.x,this.aim.z); }
+  onscreenEnemies(firstOnly = false) {
+    const ids = firstOnly ? null : [];
+    this.eraseProjection.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
+    this.eraseFrustum.setFromProjectionMatrix(this.eraseProjection);
+    for (const [id, view] of this.actors.enemies) {
+      if (this.state.enemies[id] !== view.enemy || view.enemy.hp <= 0 || !view.group.visible) continue;
+      if (!this.eraseFrustum.intersectsBox(this.eraseBounds.setFromObject(view.group))) continue;
+      if (firstOnly) return true;
+      ids.push(id);
+    }
+    return firstOnly ? false : ids;
+  }
+  cast(index) {
+    if(this.paused||!this.ready||this.lootReveal?.active)return false;
+    this.audio.start();
+    if (index === ERASE_INDEX) return this.state.cast(index, 0, 0, this.onscreenEnemies());
+    this.updateAim();
+    return this.state.cast(index,this.aim.x,this.aim.z);
+  }
   heal() { if(!this.paused&&!this.lootReveal?.active)this.state.heal(); }
   configure(changes) {
     Object.assign(this.settings,changes);this.audio?.setVolume(this.settings.volume);this.audio?.setMusicMuted(this.settings.musicMuted===true);
@@ -131,9 +153,19 @@ export class RPGGame {
     const events=this.state.events.splice(0);
     this.audio.loot.handle(events,this.state.player,this.camera);
     const abyssVisit = this.state.realms.progress.abyss;
+    if (events.some(e => e.type==='realmTravel'||e.type==='defeat')) this.pendingEraseLoot = null;
+    const erasing = events.some(e => e.type==='erase');
+    if (erasing) this.ui.lootRevealTime = Math.max(this.ui.lootRevealTime || 0, ERASE_ASH_DURATION+.2);
     // Frequent Abyss drops keep their ground flare. Use the full cut-in once per visit.
-    const taichu = (!abyssVisit || this.abyssRevealed !== abyssVisit) &&
+    let taichu = (!abyssVisit || this.abyssRevealed !== abyssVisit) &&
       events.find(e => e.type==='gearDrop' && e.rarity===TAICHU_RARITY);
+    if (erasing || this.fx.erasure.points.visible) {
+      this.pendingEraseLoot ||= taichu;
+      taichu = null;
+    } else if (this.pendingEraseLoot) {
+      taichu ||= this.pendingEraseLoot;
+      this.pendingEraseLoot = null;
+    }
     if (taichu && this.lootReveal?.begin(taichu)) {
       this.abyssRevealed = abyssVisit;
       this.accumulator = 0;
@@ -149,8 +181,8 @@ export class RPGGame {
       }
       if(e.type==='spawn')this.actors.spawn(e.enemy);
       if(e.type==='attack'||e.type==='cast')this.actors.attack(e.index>=2);
-      if(e.type==='cast')this.skillCamera.begin(e.index);
-      if(e.type==='awakening'){this.awakeningView.begin(e);if(e.index===3)this.audio.awaken(this.state.kind);else this.audio.play(e.index===4?'slash':'frost');}
+      if(e.type==='cast'&&e.index!==ERASE_INDEX)this.skillCamera.begin(e.index);
+      if(e.type==='awakening'){this.awakeningView.begin(e);this.audio.awaken(this.state.kind,e.index);}
       if(e.type==='revive'||e.type==='defeat'){this.awakeningView.reset();this.audio.stopAwakening();this.state.awakening.reset();this.skillCamera.cancel();}
       if(e.type==='heavenCleave'){this.shake=e.wave===0?.28:.13;this.hitStop=.045;this.audio.thunder(true);}
       if(e.type==='glacialPulse'){this.shake=e.final?.2:.045;this.audio.play('frost');}
@@ -165,7 +197,7 @@ export class RPGGame {
       if(e.type==='hurt')this.shake=.16;if(e.type==='divine')this.shake=.1;
       this.fx.handle(e);
       const quietEcho=e.fervor&&(e.fervorSplash||this.state.time-(this.lastFervorSound??-1)<.09);
-      if(!e.banked&&!quietEcho&&e.element!=='awakening'&&e.element!=='taichu'&&(e.element!=='halo'||this.state.time-(this.lastHaloSound??-1)>.09)){this.audio.play(['fervorUpgrade','vitalityUpgrade','spiritUpgrade'].includes(e.type)?'level':e.type);if(e.element==='halo')this.lastHaloSound=this.state.time;if(e.fervor)this.lastFervorSound=this.state.time;}this.ui.handle(e);
+      if(!e.banked&&!quietEcho&&!(e.type==='cast'&&e.index===ERASE_INDEX)&&e.element!=='awakening'&&e.element!=='taichu'&&(e.element!=='halo'||this.state.time-(this.lastHaloSound??-1)>.09)){this.audio.play(['fervorUpgrade','vitalityUpgrade','spiritUpgrade'].includes(e.type)?'level':e.type);if(e.element==='halo')this.lastHaloSound=this.state.time;if(e.fervor)this.lastFervorSound=this.state.time;}this.ui.handle(e);
     }
   }
   tick(now) {

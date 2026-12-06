@@ -1,3 +1,5 @@
+import { ERASE_INDEX } from './GameData.js';
+
 const ATTACK_BUFFER_TIME = .16;
 
 export class GameInput {
@@ -21,6 +23,7 @@ export class GameInput {
       if (e.code === 'KeyQ') game.cast(0); if (e.code === 'KeyE') game.cast(1); if (e.code === 'KeyR') game.cast(2);
       if (e.code === 'KeyG') { e.preventDefault(); game.cast(3); }
       if(e.code==='KeyH')game.cast(4);if(e.code==='KeyJ')game.cast(5);
+      if(e.code==='KeyK')game.cast(ERASE_INDEX);
       if (e.code === 'KeyV') game.ui.toggleRoute();
       if (e.code === 'KeyF') game.state.interact(); if (e.code === 'KeyC') game.heal();
       if(e.code==='KeyB')game.ui.shop();
