@@ -6,16 +6,16 @@ export const ERASE_ASH_DURATION = 1.68;
 const vertexShader = `
   uniform float uTime, uPixelScale;
   attribute vec3 aVelocity;
-  attribute vec3 aAsh;
+  attribute vec4 aAsh;
   varying float vAge, vSeconds, vSeed;
   void main() {
-    float t = uTime;
+    float t = max(0.,uTime-aAsh.w);
     vSeconds = t;
     vAge = t/aAsh.x;
     vSeed = aAsh.z;
     float drag = (1.-exp(-t*2.4))/2.4;
     float lift = smoothstep(.03,.48,t);
-    vec3 wind = vec3(.9, .55, -.37)*t*lift;
+    vec3 wind = vec3(1.46, .66, -.44)*t*lift;
     wind += vec3(sin(t*3.2+vSeed*29.), .32*cos(t*4.4+vSeed*18.), cos(t*3.+vSeed*23.))*.32*t;
     vec4 view = modelViewMatrix*vec4(position+aVelocity*drag+wind,1.);
     float shrink = mix(1.,.36,smoothstep(.18,1.,vAge));
@@ -57,7 +57,7 @@ export class GameEraseVFX {
     this.geometry = new T.BufferGeometry();
     this.positions = new T.BufferAttribute(new Float32Array(CAPACITY*3),3).setUsage(T.DynamicDrawUsage);
     this.velocities = new T.BufferAttribute(new Float32Array(CAPACITY*3),3).setUsage(T.DynamicDrawUsage);
-    this.ash = new T.BufferAttribute(new Float32Array(CAPACITY*3),3).setUsage(T.DynamicDrawUsage);
+    this.ash = new T.BufferAttribute(new Float32Array(CAPACITY*4),4).setUsage(T.DynamicDrawUsage);
     this.geometry.setAttribute('position',this.positions);
     this.geometry.setAttribute('aVelocity',this.velocities);
     this.geometry.setAttribute('aAsh',this.ash);
@@ -82,8 +82,16 @@ export class GameEraseVFX {
     this.clear();
   }
 
+  begin(targetCount) {
+    this.clear();
+    this.uniforms.uTime.value = 0;
+    this.budget = Math.floor(CAPACITY/Math.max(1,targetCount));
+  }
+
   emit(enemies) {
-    let count = 0;
+    const start = this.geometry.drawRange.count;
+    const birth = this.uniforms.uTime.value;
+    let count = start;
     for (const enemy of enemies) {
       const group = this.actors.enemies.get(enemy.id)?.group;
       if (!group) continue;
@@ -98,7 +106,7 @@ export class GameEraseVFX {
         surfaces.push({mesh, triangles:Math.floor(vertices/3),weight:totalWeight});
       });
       if (!surfaces.length) continue;
-      const amount = Math.min(Math.floor(CAPACITY/enemies.length),enemy.scale>1.4 ? 184 : 116);
+      const amount = Math.min(this.budget??Math.floor(CAPACITY/enemies.length),CAPACITY-count,enemy.scale>1.4 ? 184 : 116);
       for (let i=0; i<amount; i++) {
         const weight = Math.random()*totalWeight;
         const {mesh,triangles} = surfaces.find(surface => surface.weight>weight);
@@ -118,16 +126,17 @@ export class GameEraseVFX {
           (this.sample.z-enemy.z)*speed+(Math.random()-.5)*speed);
         const life = seed>.78 ? .34+Math.random()*.54 : .72+Math.random()*.96;
         const size = (.09+Math.random()*.17)*(seed>.78?.84:1)*Math.min(1.45,Math.sqrt(enemy.scale));
-        this.ash.setXYZ(count,life,size,seed);
+        this.ash.setXYZW(count,life,size,seed,birth);
         count++;
       }
     }
-    for (const attribute of [this.positions,this.velocities,this.ash]) {
-      attribute.clearUpdateRanges();
-      attribute.addUpdateRange(0,count*attribute.itemSize);
-      attribute.needsUpdate = count>0;
+    if (count>start) {
+      for (const attribute of [this.positions,this.velocities,this.ash]) {
+        attribute.addUpdateRange(start*attribute.itemSize,(count-start)*attribute.itemSize);
+        attribute.needsUpdate = true;
+      }
+      this.lastBirth = birth;
     }
-    this.uniforms.uTime.value = 0;
     this.geometry.setDrawRange(0,count);
     this.points.visible = count>0;
   }
@@ -135,11 +144,12 @@ export class GameEraseVFX {
   update(dt) {
     if (!this.points.visible) return;
     this.uniforms.uTime.value += dt;
-    if (this.uniforms.uTime.value>=ERASE_ASH_DURATION) this.clear();
+    if (this.uniforms.uTime.value-this.lastBirth>=ERASE_ASH_DURATION) this.clear();
   }
 
   clear() {
     this.geometry.setDrawRange(0,0);
+    for (const attribute of [this.positions,this.velocities,this.ash]) attribute.clearUpdateRanges();
     this.points.visible = false;
   }
 

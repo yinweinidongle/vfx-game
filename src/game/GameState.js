@@ -1,6 +1,6 @@
 import {REGIONS, bountyProgress} from './RegionBounties.js';
 import { advanceLoot } from './LootMotion.js';
-import { BOONS, CLASSES, ENCOUNTERS, ERASE_INDEX, INTERACTABLES, ITEMS, SAVE_KEY, SKILLS, chapterAllows, clamp, distance, heightAt, isLand, segmentDistance, zoneAt } from './GameData.js';
+import { BOONS, CLASSES, ENCOUNTERS, ERASE_CUT_IN, ERASE_INDEX, INTERACTABLES, ITEMS, SAVE_KEY, SKILLS, chapterAllows, clamp, distance, heightAt, isLand, segmentDistance, zoneAt } from './GameData.js';
 import { attackGrowth, projectileColor, MAX_FERVOR } from './AttackGrowth.js';
 import { GameFervorVolley } from './GameFervorVolley.js';
 import { GameHaloVolley } from './GameHaloVolley.js';
@@ -62,6 +62,7 @@ export class GameState {
     this.projectiles = Array.from({ length: 96 }, (_, id) => ({ id, alive: false, hit: new Set() }));
     this.zones = Array.from({ length: 24 }, () => ({ alive: false }));
     this.haloVolley=new GameHaloVolley(this);this.fervorVolley=new GameFervorVolley(this);this.awakening=new GameAwakening(this);this.taichuSet=new GameTaichuSet(this);this.lockedTarget=null;
+    this.erasure = null;
     this.drops = [...(this.save.groundGear || []), ...(this.save.groundStones || []), ...(this.save.groundBooks || [])]
       .filter(d => isLand(d.x,d.z,.1))
       .map(d => ({...d, ...(d.gear ? {gear:{...d.gear}} : {}), alive:true}));
@@ -194,7 +195,7 @@ export class GameState {
     return launched;
   }
   attack(aimX, aimZ) {
-    const p = this.player; if (this.dead || p.attackCooldown > 0 || p.dash > 0 || (this.awakening.active&&this.awakening.age<.5)) return false;
+    const p = this.player; if (this.dead || this.erasure || p.attackCooldown > 0 || p.dash > 0 || (this.awakening.active&&this.awakening.age<.5)) return false;
     const target=this.aimTarget(aimX,aimZ,24),yaw=Math.atan2((target?.x??aimX)-p.x,(target?.z??aimZ)-p.z);this.lockedTarget=target;p.yaw=yaw;p.combo=(p.combo+1)%3;
     p.action = 'attack'; p.actionTime = 0; p.attackCooldown = (this.kind === 'sword' ? .48 : .55) / ((1 + this.growth.tier * .045)*this.stats.attackSpeed);
     const launched=this.volley(this.kind==='sword'?'slash':this.kind==='ice'?'arrow':'spirit',target,yaw,this.stats.damage*(this.kind==='sword'&&p.combo===0?1.2:1),true);
@@ -210,12 +211,12 @@ export class GameState {
     }
     return target;
   }
-  cast(index, aimX, aimZ, visibleIds) {
+  cast(index, aimX, aimZ, visibleTargets) {
     const p = this.player, skill = SKILLS[index];
-    if (!skill || this.dead || p.dash > 0 || p.cooldowns[index] > 0 || (this.awakening.active&&this.awakening.age<.5)) return false;
+    if (!skill || this.dead || this.erasure || p.dash > 0 || p.cooldowns[index] > 0 || (this.awakening.active&&this.awakening.age<.5)) return false;
     if(skill.unlockLevel&&this.save.level<skill.unlockLevel){this.emit('toast',{text:`角色达到 ${skill.unlockLevel} 级后，解锁 ${skill.key} · ${skill.name}。`});return false;}
     if(index>=3&&this.awakening.active)return false;
-    if(index===ERASE_INDEX)return this.castErase(visibleIds);
+    if(index===ERASE_INDEX)return this.castErase(visibleTargets);
     const target=index>=3?this.enemies.filter(e=>e.hp>0&&e.state!=='return'&&(e.spawnGrace||0)<=0&&distance(e,p)<=AWAKENING_RANGE).sort((a,b)=>distance(a,p)-distance(b,p))[0]:this.aimTarget(aimX,aimZ,26);
     if(!target){this.emit('toast',{text:'附近暂无可攻击的敌人，技能与灵力已保留。'});return false;}
     this.lockedTarget=target;aimX=target.x;aimZ=target.z;
@@ -248,11 +249,14 @@ export class GameState {
     this.taichuSet.request(target,index>=3?.50:0);
     this.fervorVolley.request(target);this.emit('cast', { index,spiritLevel:this.spirit.level,skillStage:this.spirit.stage,skillAccent:this.spirit.accent }); return true;
   }
-  castErase(visibleIds) {
+  castErase(visibleTargets = []) {
     const targets = [];
-    for (const id of new Set(visibleIds)) {
+    const used = new Set();
+    for (const {id,x,y} of visibleTargets) {
       const enemy = this.enemies[id];
-      if (enemy?.hp > 0) targets.push(enemy);
+      if (!(enemy?.hp > 0) || used.has(id)) continue;
+      used.add(id);
+      targets.push({enemy,x,y});
     }
     if (!targets.length) {
       this.emit('toast', {text:'当前画面内没有可抹杀的怪物。'});
@@ -268,18 +272,36 @@ export class GameState {
     p.cooldowns[ERASE_INDEX] = skill.cooldown * (1 - this.stats.haste);
     p.action = 'cast';
     p.actionTime = 0;
-    this.emit('cast', {index:ERASE_INDEX});
-    this.emit('erase', {enemies:targets});
-    // Resolve visible adds before a boss can end its encounter.
-    for (const enemy of targets) {
-      enemy.hp = 0;
-      enemy.erased = true;
-    }
-    for (const enemy of targets) this.finishEnemy(enemy);
+    this.lockedTarget = null;
+    targets.sort((a,b) => a.x-b.x || a.y-b.y || a.enemy.id-b.enemy.id);
+    const gap = Math.min(.34,1.57/Math.max(1,targets.length-1));
+    targets.forEach((target,index) => { target.at = ERASE_CUT_IN + .25 + index*gap; });
+    this.erasure = {targets,age:0,cursor:0,defeated:[],end:targets.at(-1).at+.17};
+    this.emit('eraseStart', {sequence:this.erasure});
     return true;
   }
+  advanceErasure(dt) {
+    const sequence = this.erasure;
+    if (!sequence) return;
+    const {targets,defeated} = sequence;
+    sequence.age = Math.min(sequence.end,sequence.age+dt);
+    while (sequence.cursor < targets.length && sequence.age >= targets[sequence.cursor].at) {
+      const target = targets[sequence.cursor++];
+      const {enemy} = target;
+      if (this.enemies[enemy.id] !== enemy || enemy.hp<=0) continue;
+      enemy.hp = 0;
+      enemy.erased = true;
+      defeated.push(enemy);
+      this.emit('eraseStrike',{target,final:sequence.cursor===targets.length});
+      this.finishEnemy(enemy,false);
+    }
+    if (sequence.age < sequence.end) return;
+    this.erasure = null;
+    // A boss can clear its summons. Wait until the crosshair has reached every reserved target.
+    for (const enemy of defeated) this.notifyEnemyDeath(enemy);
+  }
   dodge(dx, dz) {
-    const p = this.player; if (this.dead || p.stamina < 35 || p.dash > 0) return false;
+    const p = this.player; if (this.dead || this.erasure || p.stamina < 35 || p.dash > 0) return false;
     const len = Math.hypot(dx, dz); p.dashX = len ? dx / len : Math.sin(p.yaw); p.dashZ = len ? dz / len : Math.cos(p.yaw);
     p.stamina -= 35; p.dash = .26; p.invulnerable = .32; p.action = 'dodge'; p.actionTime = 0;
     this.emit('dodge', { x: p.x, z: p.z }); return true;
@@ -304,7 +326,7 @@ export class GameState {
     this.emit('hit', { x: enemy.x, z: enemy.z, damage, critical, element, scale: enemy.scale,enemyId:enemy.id,primary:style?.primary,color:style?.color,radiance:style?.radiance,tier:style?.tier??this.growth.tier,echo:style?.echo,fervor:style?.fervor,finisher:style?.finisher,finishTier:style?.finishTier,finishRadius:style?.finishRadius,fervorSplash:style?.fervorSplash,spiritLevel:style?.spiritLevel||0,skillStage:style?.skillStage||0,skillAccent:style?.skillAccent,forgeLevel:style?.forgeLevel||0 });
     if (enemy.hp === 0) this.finishEnemy(enemy);
   }
-  finishEnemy(enemy) {
+  finishEnemy(enemy, notify = true) {
     enemy.state = 'dead'; this.save.kills++; this.gainXP(enemy.xp);
     this.drops.push({x:enemy.x, z:enemy.z, age:0, alive:true});
     const misses = this.save.gearPity;
@@ -312,9 +334,12 @@ export class GameState {
     dropSpiritStones(this, enemy);
     dropAbyssBook(this, enemy, misses);
     this.emit('death', {enemy});
+    if(notify)this.notifyEnemyDeath(enemy);
+    this.saveDirty = true;
+  }
+  notifyEnemyDeath(enemy) {
     if(enemy.realm) this.realms.onDeath(enemy);
     else this.encounters.onDeath(enemy);
-    this.saveDirty = true;
   }
   hurt(damage,source=null) {
     const p = this.player; if (this.dead || p.invulnerable > 0) return;
@@ -423,6 +448,7 @@ export class GameState {
     return next;
   }
   revive() {
+    this.erasure = null;
     const camp = INTERACTABLES.find(o => o.id === this.save.checkpoint); const p = this.player;
     p.x = camp.x; p.z = camp.z - 3; p.hp = this.stats.hp;p.energy=this.stats.energyMax;p.shield=this.vitality.capacity;p.shieldDelay=p.regenLock=0;p.energyHitAt=-10;p.hurtFlash=0; p.stamina = 100; p.invulnerable = 2; this.dead = false;
     p.dash=0;p.action='idle';p.actionTime=0;p.cooldowns.fill(0);p.attackCooldown=p.potion=0;this.awakening.reset();
@@ -434,7 +460,7 @@ export class GameState {
     this.emit('revive');
   }
   update(dt, input) {
-    if (this.dead) return;
+    if (this.dead || this.erasure) return;
     dt = Math.min(dt, .04); this.time += dt; this.save.playTime += dt;
     const wasNight=this.cycle.enraged;sampleWorldCycle(this.save.playTime,this.cycle);
     if(wasNight!==this.cycle.enraged)this.emit('dayNight',{night:this.cycle.enraged,text:this.cycle.enraged?'夜幕降临 · 妖物赤目狂暴，伤害与攻势增强':'晨光初现 · 妖物狂暴消退'});

@@ -7,6 +7,7 @@ export const CLASSES = {
   cultivator: { name: '太虚修士', title: '举手召星河', icon: 2, color: '#f2d397', hp: 160, damage: 26, speed: 7.2, primary: '灵光追魂', description: '追踪灵光 · 法相齐射 · 群星陨落', model: 'standing-magic-area' },
 };
 export const ERASE_INDEX = 6;
+export const ERASE_CUT_IN = 1.36;
 export const SKILLS = [
   { id: 'frost', key: 'Q', name: '寒霜贯星', icon: 0, cost: 34, cooldown: 5.2, description: '冰箭弧线追敌并冻结目标；命中后分裂追踪。' },
   { id: 'slash', key: 'E', name: '苍雷断空', icon: 13, cost: 46, cooldown: 7.5, description: '月牙剑气自动朝向敌人，远程追击并引发雷爆。' },
@@ -14,7 +15,7 @@ export const SKILLS = [
   { id: 'awakening', key: 'G', name: '雷霆觉醒', icon: 13, cost: 90, cooldown: 64, unlockLevel: 30, description: '30 级觉醒。四轮雷击席卷周围 32 米战场，自动追踪敌人；同一轮不会重复叠加伤害。' },
   { id: 'heavenBlade', key: 'H', name: '天刃镇岳', icon: 1, cost: 95, cooldown: 78, unlockLevel: 35, description: '35 级觉醒。锁定敌群召出巨刃，劈开长 14 米、宽 8 米的地面，随后引爆余震。' },
   { id: 'iceStorm', key: 'J', name: '万象冰劫', icon: 0, cost: 100, cooldown: 92, unlockLevel: 40, description: '40 级觉醒。在敌群中心降下半径 10.5 米的冰暴，持续八次冰击，最后引爆冰封领域。' },
-  { id: 'erase', key: 'K', name: '抹杀', cost: 100, cooldown: 90, unlockLevel: 100, description: '100 级解锁。抹杀当前镜头内的怪物，使其化为飞灰。' },
+  { id: 'erase', key: 'K', name: '抹杀', cost: 100, cooldown: 90, unlockLevel: 100, description: '100 级解锁。定格后从左到右锁定镜头内的怪物，2 秒内逐个抹杀。' },
 ];
 export const ITEMS = {
   jade: { name: '听雪玉坠', slot: 'charm', rarity: '稀有', icon: 9, color: '#82cbec', power: .12, vitality: 15, description: '封存着听雪林第一场霜。伤害 +12%，生命 +15。' },

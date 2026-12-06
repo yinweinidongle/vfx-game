@@ -16,7 +16,7 @@ export class GameInput {
       }
       if (game.ready && !game.paused && game.ui?.boonPicker?.handleKey(e)) return;
       if (e.code === 'Escape') { if (!game.ready || !game.ui || game.saveBlocked) return; if (!game.ui.dialog.open) { e.preventDefault(); game.ui.pause(); } return; }
-      if (game.paused || !game.ready) return;
+      if (game.paused || !game.ready || game.state.erasure) return;
       if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();
       this.keys.add(e.code); if (e.repeat) return;
       if (e.code === 'Space') game.state.dodge(this.dx,this.dz);
@@ -33,7 +33,7 @@ export class GameInput {
     canvas.addEventListener('pointermove', e => this.position(e), opts);
     canvas.addEventListener('pointerdown', e => {
       this.position(e);
-      if (game.paused || !game.ready || game.lootReveal?.active) return;
+      if (game.paused || !game.ready || game.lootReveal?.active || game.state.erasure) return;
       if (e.button === 0) {
         this.attacking = true;
         this.attackBuffer = ATTACK_BUFFER_TIME;
@@ -44,7 +44,7 @@ export class GameInput {
     window.addEventListener('pointerup', e => { if (e.button === 0) this.attacking = false; }, opts);
     window.addEventListener('pointercancel', () => { this.attacking=false;this.attackBuffer=0; }, opts);
     canvas.addEventListener('contextmenu', e => e.preventDefault(), opts);
-    canvas.addEventListener('wheel', e => { e.preventDefault(); game.skillCamera.cancel();game.zoom = Math.max(14,Math.min(28,game.zoom+e.deltaY*.015)); }, { ...opts, passive: false });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); if(game.state.erasure)return; game.skillCamera.cancel();game.zoom = Math.max(14,Math.min(28,game.zoom+e.deltaY*.015)); }, { ...opts, passive: false });
   }
   position(e) { const r = this.canvas.getBoundingClientRect(); this.mouse.x = (e.clientX-r.left)/r.width*2-1; this.mouse.y = -(e.clientY-r.top)/r.height*2+1; this.pointerKnown = true; }
   update() {

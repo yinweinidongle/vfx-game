@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { GameState,readSave } from '../src/game/GameState.js';
-import { SKILLS,ENCOUNTERS,ERASE_INDEX,isLand,heightAt } from '../src/game/GameData.js';
+import { SKILLS,ENCOUNTERS,ERASE_CUT_IN,ERASE_INDEX,isLand,heightAt } from '../src/game/GameData.js';
 import { GameThunderVFX } from '../src/game/GameThunderVFX.js';
 import { GameSkillCamera } from '../src/game/GameSkillCamera.js';
 import { AWAKENING_STYLES } from '../src/game/AwakeningConfig.js';
@@ -16,12 +16,13 @@ function arena(kind='sword',level=30,count=3){
 }
 function run(s,seconds,step=()=>{}){for(let i=0;i<Math.ceil(seconds*60);i++){s.update(1/60,{dx:0,dz:0});step(i);}}
 
-test('K unlocks at 100 and immediately defeats only the selected onscreen enemies',()=>{
+test('K unlocks at 100, freezes the battle, then defeats selected enemies from left to right',()=>{
   const s = arena('sword',99);
   const [boss, add, offscreen] = s.enemies;
   Object.assign(boss,{type:'boss',maxHp:1e12,hp:1e12,defense:1e12});
+  const left = {id:boss.id,x:.2,y:.5}, right = {id:add.id,x:.8,y:.6};
   const energy = s.player.energy;
-  assert.equal(s.cast(ERASE_INDEX,0,0,[boss.id]),false);
+  assert.equal(s.cast(ERASE_INDEX,0,0,[left]),false);
   assert.equal(s.player.energy,energy);
   s.save.level = 100;
   s.recalculate();
@@ -29,20 +30,50 @@ test('K unlocks at 100 and immediately defeats only the selected onscreen enemie
   assert.equal(s.cast(ERASE_INDEX,0,0,[]),false);
   assert.equal(s.player.energy,full);
   assert.equal(s.player.cooldowns[ERASE_INDEX],0);
-  assert.ok(s.cast(ERASE_INDEX,0,0,[boss.id,add.id,boss.id]));
+  assert.ok(s.cast(ERASE_INDEX,0,0,[right,left,left]));
+  assert.equal(s.save.kills,0);
+  assert.equal(s.time,0);
+  s.update(.3,{dx:1,dz:0});
+  assert.equal(s.time,0);
+  assert.equal(s.cast(0,add.x,add.z),false);
+  s.advanceErasure(ERASE_CUT_IN);
+  assert.equal(s.save.kills,0);
+  s.advanceErasure(.27);
   assert.equal(boss.hp,0);
+  assert.equal(add.hp,add.maxHp);
+  s.advanceErasure(.35);
   assert.equal(add.hp,0);
   assert.equal(offscreen.hp,offscreen.maxHp);
   assert.equal(s.save.kills,2);
   assert.equal(s.save.xp,2);
   assert.equal(s.player.energy,full-SKILLS[ERASE_INDEX].cost);
   assert.equal(s.player.cooldowns[ERASE_INDEX],SKILLS[ERASE_INDEX].cooldown);
-  assert.deepEqual(s.events.find(e=>e.type==='erase').enemies,[boss,add]);
+  assert.deepEqual(s.events.filter(e=>e.type==='eraseStrike').map(e=>e.target.enemy),[boss,add]);
   assert.equal(s.events.filter(e=>e.type==='death').length,2);
-  assert.equal(s.cast(ERASE_INDEX,0,0,[offscreen.id]),false);
+  s.advanceErasure(.25);
+  assert.equal(s.erasure,null);
+  assert.equal(s.cast(ERASE_INDEX,0,0,[{id:offscreen.id,x:.2,y:.5}]),false);
 });
 
-test('K ash samples the posed mesh in world space and releases the draw range after fading',()=>{
+test('K finishes a crowded sweep within two seconds and defers encounter cleanup until all strikes complete',()=>{
+  const s = arena('sword',100,64);
+  const order = s.enemies.slice().reverse();
+  const targets = order.map((enemy,i)=>({id:enemy.id,x:i/order.length,y:.4}));
+  const observed = [];
+  s.encounters.onDeath = enemy => observed.push([enemy.id,s.enemies.every(foe=>foe.hp===0)]);
+  assert.ok(s.cast(ERASE_INDEX,0,0,targets));
+  const sequence = s.erasure;
+  assert.ok(sequence.end-ERASE_CUT_IN<2);
+  s.advanceErasure(ERASE_CUT_IN+.8);
+  assert.equal(observed.length,0);
+  assert.ok(s.save.kills>1 && s.save.kills<order.length);
+  s.advanceErasure(1.2);
+  assert.equal(s.erasure,null);
+  assert.deepEqual(observed,order.map(enemy=>[enemy.id,true]));
+  assert.deepEqual(s.events.filter(e=>e.type==='eraseStrike').map(e=>e.target.enemy),order);
+});
+
+test('K ash extends the shared draw range as targets die and expires every batch',()=>{
   const group = new T.Group();
   const model = new T.Mesh(new T.BoxGeometry(), new T.MeshBasicMaterial());
   const actor = new T.Group();
@@ -50,6 +81,7 @@ test('K ash samples the posed mesh in world space and releases the draw range af
   actor.add(model);
   const enemy = {id:0,x:8,z:-5,scale:1};
   const fx = new GameEraseVFX(group,{enemies:new Map([[0,{group:actor}]])});
+  fx.begin(2);
   fx.emit([enemy]);
   assert.ok(fx.points.visible);
   assert.ok(fx.geometry.drawRange.count>80);
@@ -57,7 +89,17 @@ test('K ash samples the posed mesh in world space and releases the draw range af
     const x = fx.positions.getX(i), y = fx.positions.getY(i), z = fx.positions.getZ(i);
     assert.ok(Math.abs(x-8)<=.5 && Math.abs(y-3)<=.5 && Math.abs(z+5)<=.5);
   }
-  fx.update(ERASE_ASH_DURATION);
+  const first = fx.geometry.drawRange.count;
+  fx.update(.42);
+  actor.position.x+=2;
+  enemy.x+=2;
+  fx.emit([enemy]);
+  assert.equal(fx.geometry.drawRange.count,first*2);
+  assert.ok(Math.abs(fx.ash.getW(first)-.42)<.0001);
+  assert.equal(fx.ash.getW(0),0);
+  fx.update(ERASE_ASH_DURATION-.1);
+  assert.ok(fx.points.visible);
+  fx.update(.11);
   assert.equal(fx.points.visible,false);
   assert.equal(fx.geometry.drawRange.count,0);
   fx.dispose();

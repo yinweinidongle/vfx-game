@@ -10,6 +10,7 @@ export const AWAKENING_STYLES = {
 export const ASCENDANT_SKILLS={
   4:{name:'天刃镇岳',line:'一刃，镇山河！',color:'#ffc765',core:'#fff9df',accent:'#ff7466',motif:'CELESTIAL / CLEAVE',subtitle:'A BLADE TO SUNDER THE HEAVENS',duration:3.8,voiceSuffix:'heaven'},
   5:{name:'万象冰劫',line:'万象，尽封！',color:'#65ddff',core:'#e8ffff',accent:'#a08bff',motif:'GLACIAL / CATACLYSM',subtitle:'LET THE WORLD FALL STILL',duration:5.3,voiceSuffix:'glacial'},
+  6:{name:'抹杀',line:'万象，归尘！',voiceSuffix:'erase'},
 };
 export function awakeningStyle(kind,index=3) {
   const base=AWAKENING_STYLES[kind]||AWAKENING_STYLES.sword;

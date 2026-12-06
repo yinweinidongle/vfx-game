@@ -127,7 +127,8 @@ export class GameFX {
     this.baseLightPosition.set(x, heightAt(x, z) + 2, z); this.baseLightColor.copy(color); this.lightAge = .2;
   }
   handle(event) {
-    if(event.type==='erase')this.erasure.emit(event.enemies);
+    if(event.type==='eraseStart')this.erasure.begin(event.sequence.targets.length);
+    if(event.type==='eraseStrike')this.erasure.emit([event.target.enemy]);
     if(event.type==='revive'||event.type==='realmTravel')this.erasure.clear();
     this.loot.handle(event);this.thunder.handle(event);this.ascendant.handle(event);
     this.spiritBolts?.handle(event);
@@ -166,8 +167,8 @@ export class GameFX {
       }
     }
   }
-  update(dt, lootDt = dt, presentingLoot = false) {
-    this.erasure.update(dt);
+  update(dt, lootDt = dt, presentingLoot = false, eraseDt = dt) {
+    this.erasure.update(eraseDt);
     this.thunder.update(dt);this.ascendant.update(dt);this.loot.update(lootDt,presentingLoot);this.taichuMeteor.update(this.state.time);
     const t=this.state.time;this.blade.group.visible=false;this.haloBolts.update(t);this.projectileTrails.update(dt,t,this.state.projectiles);
     this.spiritBolts?.update(dt);

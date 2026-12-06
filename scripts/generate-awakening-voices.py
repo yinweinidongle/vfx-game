@@ -22,22 +22,34 @@ ASCENDANT = [
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--ascendant', action='store_true', help='Generate H and J takes for all three classes')
+    skills = parser.add_mutually_exclusive_group()
+    skills.add_argument('--ascendant', action='store_true', help='Generate H and J takes for all three classes')
+    skills.add_argument('--erase', action='store_true', help='Generate K takes for all three classes')
     args = parser.parse_args()
     key = os.environ.get('DOUBAO_API_KEY') or getpass.getpass('Doubao API key (not saved): ')
     headers = {'X-Api-Key': key, 'X-Api-Resource-Id': 'seed-tts-2.0', 'Content-Type': 'application/json'}
     OUT.mkdir(parents=True, exist_ok=True)
     manifest_path = ROOT / 'docs/game/awakening-voices.json'
     manifest = json.loads(manifest_path.read_text())['voices'] if manifest_path.exists() else []
-    records = (
-        [(f'{kind}-{skill}', kind, skill, text, speaker, f'{direction} {action}')
-         for skill, text, action in ASCENDANT for kind, _, speaker, direction in VOICES]
-        if args.ascendant else [(kind, kind, 'thunder', text, speaker, direction)
-                               for kind, text, speaker, direction in VOICES])
+    if args.erase:
+        directions = [
+            '声音利落，有刀剑般的断句，末尾切得干净。',
+            '声音冷冽、轻而有压迫感，像锁定猎物后低声宣判。',
+            '声音威严沉静，像落下一道天地敕令，收尾坚定。',
+        ]
+        records = [(f'{kind}-erase', kind, 'erase', '万象，归尘！', speaker,
+                    f'{direction} 只念台词，四个字紧凑连贯，无长停顿。不要旁白、背景音乐或音效。')
+                   for (kind, _, speaker, _), direction in zip(VOICES, directions)]
+    elif args.ascendant:
+        records = [(f'{kind}-{skill}', kind, skill, text, speaker, f'{direction} {action}')
+                   for skill, text, action in ASCENDANT for kind, _, speaker, direction in VOICES]
+    else:
+        records = [(kind, kind, 'thunder', text, speaker, direction)
+                   for kind, text, speaker, direction in VOICES]
     for voice, kind, skill, text, speaker, direction in records:
         headers['X-Api-Request-Id'] = str(uuid.uuid4())
         payload = {'user': {'uid': 'frostbound-asset-build'}, 'req_params': {'text': text, 'speaker': speaker,
-            'audio_params': {'format': 'mp3', 'sample_rate': 24000, 'bit_rate': 128000, 'speech_rate': 3},
+            'audio_params': {'format': 'mp3', 'sample_rate': 24000, 'bit_rate': 128000, 'speech_rate': 14 if args.erase else 3},
             'additions': json.dumps({'context_texts': [direction]}, ensure_ascii=False)}}
         chunks, success = [], False
         with requests.post('https://openspeech.bytedance.com/api/v3/tts/unidirectional', headers=headers, json=payload, stream=True, timeout=(15, 90)) as response:
