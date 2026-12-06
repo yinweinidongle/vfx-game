@@ -2,6 +2,7 @@ import {JourneyStorage} from './JourneyStorage.js';
 import {GEAR_RARITIES} from './GearData.js';
 import { warmVFX } from './VFXWarmup.js';
 import './gear-ui.css';
+import './boon-picker.css';
 import * as T from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -79,7 +80,7 @@ export class RPGGame {
     this.ready=true;this.paused=false;this.lastTime=performance.now();document.querySelector('#game-loading').hidden=true;
     document.querySelector('#game-hud').hidden=false;
     if (this.save() === false && this.storage) { this.saveProblem(); return this; }
-    if(this.state.pendingBoons)this.ui.boon();else if(this.state.save.playTime<1)this.ui.tutorial();
+    if(this.state.save.playTime<1)this.ui.tutorial();
     return this;
   }
   updateAim() {

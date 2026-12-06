@@ -2,13 +2,13 @@ import {experienceToNext} from './Progression.js';
 import {REGIONS, bountyProgress} from './RegionBounties.js';
 import { GameLootLabels } from './GameLootLabels.js';
 import * as T from 'three';
-import { BOONS, CLASSES, INTERACTABLES, ITEMS, SKILLS, ZONES, zoneAt, heightAt } from './GameData.js';
+import { GameBoonPicker } from './GameBoonPicker.js';
+import { CLASSES, INTERACTABLES, ITEMS, SKILLS, ZONES, zoneAt, heightAt } from './GameData.js';
 import { itemIcon } from './GameIcons.js';
 import { GameMap } from './GameMap.js';
 import { openRealmAtlas, openRealmMap } from './RealmAtlas.js';
 import { swordEvolution } from './SwordEvolution.js';
 import { MAX_FERVOR } from './AttackGrowth.js';
-import { vitalityGrowth, spiritGrowth } from './CultivationGrowth.js';
 import { awakeningStyle } from './AwakeningConfig.js';
 import { GameGearUI,gearIcon,gearNameMarkup } from './GameGearUI.js';
 import { GEAR_RARITIES } from './GearData.js';
@@ -29,6 +29,7 @@ export class GameUI {
       <section class="skill-dock"><div class="basic-hint">${itemIcon(p.icon)}<span>鼠标左键<br><b>${p.primary}</b><small id="attack-form"></small><small id="fervor-count"></small><i id="fervor-progress" aria-hidden="true"></i></span></div><div class="skill-slots">${skillMarkup}<button class="skill-slot heal-slot" id="heal-button" title="恢复 45% 生命，冷却 18 秒" aria-label="治疗（C）">${itemIcon(4)}<i class="cooldown-mask"></i><strong class="cooldown-text"></strong><kbd>C</kbd><span class="skill-name">回春</span></button></div><div class="dodge-hint"><kbd>Space</kbd><span>闪避 · 35 耐力</span></div></section>
       <div class="xp-line"><i id="xp-fill"></i></div><div class="control-reminder"><span><kbd>W A S D</kbd> 移动</span><span>自动索敌 · 鼠标优先</span><span><kbd>F</kbd> 交互</span><span id="performance-readout"></span></div><div id="damage-layer"></div><div id="hurt-vignette"></div>
     `;
+    this.boonPicker=new GameBoonPicker(game,document.querySelector('#game-hud'));
     this.gearUI=new GameGearUI(this);this.lootLabels=new GameLootLabels(game);
     this.stoneGain=document.querySelector('#stone-gain');
     this.hp = document.querySelector('#hp-fill'); this.energy = document.querySelector('#energy-fill'); this.stamina = document.querySelector('#stamina-fill');
@@ -42,7 +43,7 @@ export class GameUI {
     const realmButton=document.createElement('button');realmButton.className='realm-open';realmButton.textContent='秘境';realmButton.setAttribute('aria-label','山海秘境');
     document.querySelector('#map-open').before(realmButton);realmButton.onclick=()=>openRealmAtlas(this);
     for (const n of this.numbers) { n.element.className = 'damage-number'; n.element.hidden = true; document.querySelector('#damage-layer').append(n.element); }
-    this.enemyLabels = new Map(); this.dialog = document.querySelector('#game-dialog'); this.dialog.addEventListener('cancel', e => { e.preventDefault(); if (!this.state.dead && !this.dialog.querySelector('[data-boon]')) this.close(); });
+    this.enemyLabels = new Map(); this.dialog = document.querySelector('#game-dialog'); this.dialog.addEventListener('cancel', e => { e.preventDefault(); if (!this.state.dead) this.close(); });
     this.labelRects = new Float32Array(32 * 4);
     // An attack held through a level-up must not select the card under its release.
     this.awaitingRelease=false;this.ignoreClicksUntil=0;
@@ -52,6 +53,7 @@ export class GameUI {
     this.region(zoneAt(this.state.player.x,this.state.player.z));
   }
   open(html, className = '') {
+    this.boonPicker?.setOpen(false);
     this.awaitingRelease ||= this.game.input.attacking;
     this.game.paused = true; this.game.input.clear();
     if (!this.dialog.open) this.game.audio.pause();
@@ -63,7 +65,6 @@ export class GameUI {
     if (this.gearUI?.forgePending || this.state.dead || this.game.storage?.conflict || this.game.saveBlocked) return;
     if (!this.state.awakening.active && !this.game.lootReveal?.active) {
       if (this.deferredVictory) { this.deferredVictory=false; this.victory(); return; }
-      if (this.state.pendingBoons > 0) { this.boon(); return; }
     }
     this.game.input.clear(); this.dialog.close(); this.game.paused = false; this.game.audio.resume();
   }
@@ -80,7 +81,7 @@ export class GameUI {
     this.dialog.querySelector('#volume-setting').oninput = e => this.game.configure({ volume: Number(e.target.value) }); this.dialog.querySelector('#shake-setting').onchange = e => this.game.configure({ shake: e.target.checked }); this.dialog.querySelector('#camera-setting').onchange=e=>this.game.configure({skillCamera:e.target.checked});this.dialog.querySelector('#route-setting').onchange=e=>this.game.configure({route:e.target.checked});this.dialog.querySelector('#music-setting').onchange=e=>this.game.configure({musicMuted:!e.target.checked});this.dialog.querySelector('#settings-done').onclick = () => this.close();
   }
   tutorial() {
-    this.open(`<span class="kicker">旅途须知</span><h1>风雪已至，向前而行。</h1><div class="tutorial-grid"><article><kbd>W A S D</kbd><h3>探索世界</h3><p>键盘移动，右键指定位置；金色路线指引当前目标，V 可开关。靠近灯台、宝箱或封印，按 F 交互。</p></article><article><kbd>鼠标左键</kbd><h3>连贯进攻</h3><p>按住左键，自动锁定附近敌人；鼠标附近的目标优先。Q 追踪冰箭、E 远程剑气、R 法相齐射与陨星。30 级 G 全场落雷，35 级 H 巨刃镇岳，40 级 J 冰暴领域。技能镜头可通过移动或闪避结束。</p></article><article><kbd>Space / C</kbd><h3>攻守取舍</h3><p>红色区域是敌人的攻击预警。闪避短暂无敌；回春恢复生命。留意耐力与灵力。夜间敌人赤目狂暴，伤害与追击速度增强，黎明时恢复。</p></article><article><kbd>I / B / M / Esc</kbd><h3>整备与成长</h3><p>I 打开行囊穿戴五类装备，装备可回收灵石；B 打开商会，在安全灯台可购买、强化至 +20、继承史诗与太初强化或提升修行。M 查看地图与悬赏。在灯台旁打开「秘境」，可渡往三处新关卡。</p></article></div><button class="primary" id="tutorial-done">踏入霜界 <span>→</span></button>`);
+    this.open(`<span class="kicker">旅途须知</span><h1>风雪已至，向前而行。</h1><div class="tutorial-grid"><article><kbd>W A S D</kbd><h3>探索世界</h3><p>键盘移动，右键指定位置；金色路线指引当前目标，V 可开关。靠近灯台、宝箱或封印，按 F 交互。</p></article><article><kbd>鼠标左键</kbd><h3>连贯进攻</h3><p>按住左键，自动锁定附近敌人；鼠标附近的目标优先。Q 追踪冰箭、E 远程剑气、R 法相齐射与陨星。30 级 G 全场落雷，35 级 H 巨刃镇岳，40 级 J 冰暴领域。技能镜头可通过移动或闪避结束。</p></article><article><kbd>Space / C</kbd><h3>攻守取舍</h3><p>红色区域是敌人的攻击预警。闪避短暂无敌；回春恢复生命。留意耐力与灵力。夜间敌人赤目狂暴，伤害与追击速度增强，黎明时恢复。</p></article><article><kbd>I / B / M / Esc</kbd><h3>整备与成长</h3><p>Tab 分配可积攒的修行点。I 打开行囊穿戴装备；B 打开商会，在安全灯台可购买、强化至 +20、继承史诗与太初强化或提升修行。M 查看地图与悬赏。在灯台旁打开「秘境」，可渡往三处新关卡。</p></article></div><button class="primary" id="tutorial-done">踏入霜界 <span>→</span></button>`);
     this.dialog.querySelector('#tutorial-done').onclick = () => this.close();
   }
   inventory(){if(!this.game.lootReveal?.active)this.gearUI.inventory();}
@@ -124,13 +125,6 @@ export class GameUI {
     const s=this.state,v=s.vitality,m=s.spirit;
     return `<div class="cultivation-info"><article><small>长生 ${v.level} 层 · ${v.name}</small><strong>护罩 ${Math.ceil(s.player.shield)} / ${v.capacity}</strong><p>先吸收伤害，破盾后扣除生命；6 秒未受击后，每秒恢复 ${v.regen.toFixed(1)}。</p></article><article><small>灵息 ${m.level} 层 · ${m.name}</small><strong>灵力 ${Math.floor(s.player.energy)} / ${s.stats.energyMax}</strong><p>自然恢复 ${s.stats.regen.toFixed(1)} / 秒，施法后停顿 1.4 秒。技能威力 +${Math.round((m.damage-1)*100)}%。</p></article></div>`;
   }
-  cultivationPreview(id){
-    if(id==='power')return this.fervorPreview();
-    const s=this.state,n=s.save.boons[id];if(n>=50)return '<div class="fervor-preview"><b>此道圆满 · 50 层</b></div>';
-    if(id==='vitality'){const next=vitalityGrowth(n+1);return `<div class="fervor-preview"><b>长生 ${n} → ${n+1} 层</b><span>护罩容量 <strong>${s.vitality.capacity} → ${next.capacity}</strong></span><span>生命 <strong>${s.stats.hp} → ${s.stats.hp+35}</strong></span><small>${s.vitality.name} → ${next.name}；色阶加深，受击涟漪增强</small></div>`;}
-    const next=spiritGrowth(n+1),effect=next.stage>s.spirit.stage?`✦ ${next.name}：技能形态进阶`:'能量流纹、碎光与法相齐射增强';
-    return `<div class="fervor-preview"><b>灵息 ${n} → ${n+1} 层</b><span>灵力上限 <strong>${s.stats.energyMax} → ${s.stats.energyMax + next.energyMax - s.spirit.energyMax}</strong></span><span>技能威力 <strong>+${((next.damage-1)*100).toFixed(1)}%</strong></span><small>${effect}</small></div>`;
-  }
   fervorPreview() {
     const g=this.state.growth,n=g.stacks,next=n+1;
     if(n>=MAX_FERVOR)return '<div class="fervor-preview"><b>锋芒圆满 · 50 层</b><span>五十灵锋列阵已成</span></div>';
@@ -146,19 +140,14 @@ export class GameUI {
     this.dialog.querySelector('#camp-leave').onclick = () => this.close();
     if (this.state.save.won) this.dialog.querySelector('#challenge-start').onclick = () => this.game.challenge();
   }
-  boon() {
-    const readyAt=performance.now()+400;
-    this.open(`<span class="kicker">ASCENSION / 境界提升</span><h1>修行，有了新的回响。</h1><p>等级 ${this.state.save.level} · 选择一项永久成长</p><div class="boon-grid">${BOONS.map(b => `<button data-boon="${b.id}" ${this.state.save.boons[b.id]>=MAX_FERVOR?'disabled':''}>${itemIcon(b.icon)}<h2>${b.name}</h2><p>${b.description}</p>${this.cultivationPreview(b.id)}<span>选择此道 →</span></button>`).join('')}</div>`,'wide-dialog'); this.dialog.querySelector('.dialog-close').hidden = true;
-    this.dialog.querySelectorAll('[data-boon]').forEach(b => b.onclick = () => { if(performance.now()<readyAt)return;this.state.chooseBoon(b.dataset.boon); this.game.save(); if (this.state.pendingBoons) this.boon(); else this.close(); });
-  }
   defeat() {
     this.open(`<span class="kicker">轮回未尽</span><h1>灯火还在，归来便是。</h1><p>已解开的封印、秘境机关、装备与成长都会保留。</p><button class="primary" id="revive-button">${this.state.realms.realm?"于本境渡口重生":"于灯台重生"} <span>→</span></button>`); this.dialog.querySelector('.dialog-close').hidden = true;
-    this.dialog.querySelector('#revive-button').onclick = () => { this.state.revive();this.deferredBoon=false;this.close(); this.game.cameraSnap = true; };
+    this.dialog.querySelector('#revive-button').onclick = () => { this.state.revive();this.close(); this.game.cameraSnap = true; };
   }
   victory() {
     const s = this.state.save;
     this.open(`<span class="kicker">JOURNEY COMPLETE / 天光再临</span><h1>归墟尽头，仍有新生。</h1><p>两道封印已经解除。王座不再沉默，群岛迎来千年后的第一缕晨光。</p><div class="victory-relic">${itemIcon(2)}<div><small>传说遗物</small><h2>太虚法印</h2><p>已收入行囊</p></div></div><div class="inventory-summary"><span>等级 <b>${s.level}</b></span><span>净化敌人 <b>${s.kills}</b></span><span>探索宝箱 <b>${s.opened.length} / 5</b></span><span>旅途 <b>${Math.ceil(s.playTime / 60)} 分钟</b></span></div><button class="primary" id="victory-continue">继续探索 · 灯台可开启轮回</button>`,'wide-dialog');
-    this.dialog.querySelector('#victory-continue').onclick = () => { this.state.pendingBoons ? this.boon() : this.close(); };
+    this.dialog.querySelector('#victory-continue').onclick = () => this.close();
   }
   toast(text) { const e = document.querySelector('#game-toast'); e.textContent = text; e.classList.add('visible'); this.toastTimer = 4; }
   region(zone) { document.querySelector('#region-name').textContent = zone.name; document.querySelector('#region-sub').textContent = zone.sub; document.querySelector('#region-toast').classList.add('visible'); this.regionTimer = 3.8; }
@@ -190,8 +179,7 @@ export class GameUI {
     }
     if(event.type==='awakeningUnlocked')this.toast(event.text);
     if(event.type==='awakeningEnd' && !(this.lootRevealTime>0)){
-      if(this.deferredVictory){this.deferredVictory=false;this.deferredBoon=false;this.victory();}
-      else if(this.deferredBoon){this.deferredBoon=false;if(this.state.pendingBoons)this.boon();}
+      if(this.deferredVictory){this.deferredVictory=false;this.victory();}
     }
     if (event.type === 'stonePickup') {
       this.stoneTotal = (this.stoneTimer > 0 ? this.stoneTotal : 0) + event.amount;
@@ -217,7 +205,7 @@ export class GameUI {
     if (event.type === 'camp') this.camp(); if (event.type === 'defeat') this.defeat();
     if (event.type === 'memory') this.open(`<span class="kicker">ECHOES / 旧世回声</span><h1>${event.name}</h1><p class="memory-text">${event.text}</p><button class="primary" id="memory-close">收起残简</button>`), this.dialog.querySelector('#memory-close').onclick = () => this.close();
     if (event.type === 'victory') {if(this.state.awakening.active||this.lootRevealTime>0)this.deferredVictory=true;else this.victory();}
-    if (event.type === 'level' && this.state.pendingBoons && !this.state.dead) {if(this.state.awakening.active||this.lootRevealTime>0)this.deferredBoon=true;else if (!this.dialog?.open) this.boon();}
+    if (event.type==='level'||event.type==='defeat'||event.type==='revive')this.boonPicker?.refresh();
     if (event.type === 'hurt') { document.querySelector('#hurt-vignette').classList.add('active'); this.hurtTimer = .25; }
     if (event.type === 'bossPhase') this.toast(['','无相 · 星陨之式','无相 · 万象俱灭'][event.phase]);
   }
@@ -226,10 +214,10 @@ export class GameUI {
     if (this.lootRevealTime > 0) {
       this.lootRevealTime = Math.max(0,this.lootRevealTime - dt);
       if (!this.lootRevealTime && !this.state.awakening.active && !this.state.dead && !this.dialog.open) {
-        if (this.deferredVictory) { this.deferredVictory=false; this.deferredBoon=false; this.victory(); }
-        else if (this.deferredBoon) { this.deferredBoon=false; if(this.state.pendingBoons)this.boon(); }
+        if (this.deferredVictory) { this.deferredVictory=false; this.victory(); }
       }
     }
+    this.boonPicker?.refresh();
     this.lootLabels?.update(dt);
     if(this.stoneTimer>0 && (this.stoneTimer-=dt)<=0) this.stoneGain.hidden=true;
     const p = this.state.player, s = this.state.save, stats = this.state.stats; this.frame++;

@@ -1,6 +1,7 @@
 import { GameAscendantVFX } from './GameAscendantVFX.js';
 import { GameLootVFX } from './GameLootVFX.js';
 import * as T from 'three';
+import {projectileForge,projectileTint} from './ProjectileForge.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { GameProjectileTrails } from './GameProjectileTrails.js';
 import { SwordTrail } from '../vfx/sword/SwordTrail.js';
@@ -88,7 +89,13 @@ export class GameFX {
     wrapper.visible = false; this.spirit = wrapper; this.spiritModel = model; this.halo = new DivineHalo(wrapper); this.halo.group.rotation.set(0,0,0);this.halo.group.position.set(0,3.4,-.8);
   }
   beginDivine(event) {
-    this.divineAge = 0;this.divineSpirit=event.spiritLevel||0;this.divineAccent=event.skillAccent||event.color;this.divineTier=event.tier||0;this.divineColor=event.color||'#9acfff';this.haloBolts.material.uniforms.uTint.value.set(this.divineColor).lerp(this.color.set('#ffffff'),.4);this.haloBolts.heads.material.color.set(this.divineColor).multiplyScalar(3.2);this.divineTargetX=event.targetX;this.divineTargetZ=event.targetZ;
+    this.divineAge = 0;this.divineSpirit=event.spiritLevel||0;this.divineAccent=event.skillAccent||event.color;this.divineTier=event.tier||0;this.divineColor=event.color||'#9acfff';
+    const forge=projectileForge(event.forgeLevel);
+    const tint=this.haloBolts.material.uniforms.uTint.value;
+    projectileTint(tint,this.divineColor,event.forgeLevel).lerp(this.color.set('#ffffff'),.4-forge.amount*.27);
+    projectileTint(this.haloBolts.heads.material.color,this.divineColor,event.forgeLevel).multiplyScalar(3.2*forge.glow);
+    this.haloBolts.forge=forge.amount;
+    this.divineTargetX=event.targetX;this.divineTargetZ=event.targetZ;
     this.storm.configure({ ...defaults, meteorCount: 28+this.divineTier*3+Math.min(45,this.divineSpirit), meteorSize: .65+this.divineSpirit*.003, impactRadius: 1.2+this.divineSpirit*.004, particleDensity: .7+this.divineSpirit*.006 });
     for (const m of this.storm.events) {
       const sx=m.start.x-7.5,sz=m.start.z,ex=m.end.x-7.5,ez=m.end.z,s=Math.sin(event.yaw),c=Math.cos(event.yaw),ground=heightAt(event.targetX,event.targetZ);
@@ -104,7 +111,9 @@ export class GameFX {
   }
   burst(x, z, element = 'frost', radius = 1, count = 12, style=null) {
     if(style?.spiritLevel){radius*=1+style.spiritLevel*.003;count+=Math.min(8,style.skillStage||0);}
-    const color=this.color.set(style?.color||PALETTE[element]||PALETTE.frost).multiplyScalar(style?.radiance||1.3);
+    const forge=projectileForge(style?.forgeLevel);
+    const color=projectileTint(this.color,style?.color||PALETTE[element]||PALETTE.frost,style?.forgeLevel)
+      .multiplyScalar((style?.radiance||1.3)*(1+forge.amount*.32));
     const ring = this.bursts.find(b => !b.alive); if (ring) Object.assign(ring, { alive: true, x, z, age: 0, radius, element,air:false,rank:style?.tier||0,r:color.r,g:color.g,b:color.b });
     if((style?.tier||0)>=2){const flare=this.bursts.find(b=>!b.alive);if(flare)Object.assign(flare,{alive:true,x,z,age:0,radius:radius*.78,element,air:true,rank:style.tier,r:color.r,g:color.g,b:color.b});}
     for (let i = 0; i < count; i++) {
@@ -124,7 +133,7 @@ export class GameFX {
     if(event.type==='realmImpact')this.burst(event.x,event.z,'star',.36,5,event);
     if(event.type==='attack'&&event.kind==='ice'){const p=this.state.attackSocket||this.state.player;this.burst(p.x,p.z,'arrow',.18,3);}
     if(event.type==='hit'&&event.fervor&&!event.fervorSplash)this.burst(event.x,event.z,'spirit',event.finisher?event.finishRadius:.4,event.finisher?12:3,{color:event.color,radiance:1.35,tier:event.finisher?3:0});
-    if (event.type === 'hit'&&event.element!=='halo'&&event.element!=='awakening'&&event.element!=='taichu'&&!event.fervor&&!(this.spiritBolts&&event.element==='spirit'&&event.primary)) this.burst(event.x,event.z,event.element,event.element==='frost'||event.element==='slash'?1.5:.65,event.element==='arrow'?7:12,event.echo?{color:event.color,radiance:event.radiance,spiritLevel:event.spiritLevel,skillStage:event.skillStage,skillAccent:event.skillAccent,echo:true}:event);
+    if (event.type === 'hit'&&event.element!=='halo'&&event.element!=='awakening'&&event.element!=='taichu'&&!event.fervor&&!(this.spiritBolts&&event.element==='spirit'&&event.primary)) this.burst(event.x,event.z,event.element,event.element==='frost'||event.element==='slash'?1.5:.65,event.element==='arrow'?7:12,event.echo?{color:event.color,radiance:event.radiance,spiritLevel:event.spiritLevel,skillStage:event.skillStage,skillAccent:event.skillAccent,forgeLevel:event.forgeLevel,echo:true}:event);
     if(event.type==='taichuMeteorImpact'){
       this.baseLightPosition.set(event.x,heightAt(event.x,event.z)+1.65,event.z);
       this.baseLightColor.set('#8effd5');this.lightAge=.40;
@@ -141,7 +150,15 @@ export class GameFX {
       const b=event.projectile;this.projectileTrails.begin(b);
       if(b.kind==='slash'){
         const slot=this.bladePool.find(s=>!s.projectile||s.drain>.35)||this.bladePool.find(s=>!s.projectile.alive);
-        if(slot){slot.projectile=b;slot.generation=b.generation;slot.drain=0;slot.wasAlive=true;slot.trail.reset();slot.last.set(b.x,b.y,b.z);slot.config.bladeSize=b.scale;slot.config.trailLength=(b.primary?1.85:2.6)*(b.swordStyle?.trail||1);slot.config.gameStyle=true;slot.config.fervorStrength=b.swordStyle?.strength||0;slot.config.energyColor=b.color;slot.config.lightningColor=b.skillAccent||b.color;slot.lastShed=-1;}
+        if(slot){
+          const forge=projectileForge(b.forgeLevel);
+          slot.projectile=b;slot.generation=b.generation;slot.drain=0;slot.wasAlive=true;slot.trail.reset();slot.last.set(b.x,b.y,b.z);
+          slot.config.bladeSize=b.scale;slot.config.trailLength=(b.primary?1.85:2.6)*(b.swordStyle?.trail||1)*forge.length;
+          slot.config.gameStyle=true;slot.config.fervorStrength=b.swordStyle?.strength||0;slot.config.forge=forge.amount;
+          slot.config.energyColor=projectileTint(slot.uniforms.uColor.value,b.color,b.forgeLevel);
+          slot.config.lightningColor=projectileTint(slot.uniforms.uPurple.value,b.skillAccent||b.color,b.forgeLevel,.69);
+          slot.lastShed=-1;
+        }
       }
     }
   }
@@ -155,8 +172,20 @@ export class GameFX {
       const drain=this.projectileTrails.age[b.id],consuming=!b.alive&&b.retiredReason==='hit'&&drain<.075;
       if((!b.alive&&!consuming)||b.age<b.delay||b.kind==='slash'||b.fervor||(this.spiritBolts&&isSpiritBolt(b)))continue;
       this.projectileTrails.getDirection(b.id,this.motion);this.dummy.position.set(b.x,b.y,b.z);
-      if((b.kind==='frost'||b.kind==='arrow')&&arrowHeads<this.arrowHeads.length){const root=this.arrowHeads[arrowHeads++];root.visible=true;root.position.copy(this.dummy.position);root.quaternion.setFromUnitVectors(this.zAxis,this.motion);root.scale.setScalar(b.scale);root.userData.energy.tint.value.set(b.color);root.userData.energy.power.value=Math.min(1.5,b.radiance);root.userData.energy.rank.value=b.tier;root.userData.energy.spirit.value=b.spiritLevel/50;root.userData.energy.time.value=t;if(consuming){root.position.addScaledVector(this.motion,drain*2);root.scale.z*=Math.max(.001,1-drain/.075);}}
-      else {const size=b.owner==='enemy'?.075*b.scale:.045;this.dummy.quaternion.setFromUnitVectors(this.yAxis,this.motion);this.dummy.scale.set(size,size*2.6,size*.6);this.dummy.updateMatrix();this.heads.setMatrixAt(heads,this.dummy.matrix);this.color.set(b.color).multiplyScalar(Math.min(1.8,b.radiance));this.color.toArray(this.headColors,heads++*3);}
+      const forge=projectileForge(b.forgeLevel);
+      if((b.kind==='frost'||b.kind==='arrow')&&arrowHeads<this.arrowHeads.length){
+        const root=this.arrowHeads[arrowHeads++],energy=root.userData.energy;
+        root.visible=true;root.position.copy(this.dummy.position);root.quaternion.setFromUnitVectors(this.zAxis,this.motion);root.scale.setScalar(b.scale);
+        projectileTint(energy.tint.value,b.color,b.forgeLevel);
+        energy.power.value=Math.min(1.5,b.radiance)*forge.glow;
+        energy.rank.value=b.tier+forge.tier*.48;energy.spirit.value=b.spiritLevel/50;energy.time.value=t;
+        if(consuming){root.position.addScaledVector(this.motion,drain*2);root.scale.z*=Math.max(.001,1-drain/.075);}
+      }else {
+        const size=b.owner==='enemy'?.075*b.scale:.045*(1+forge.amount*.36);
+        this.dummy.quaternion.setFromUnitVectors(this.yAxis,this.motion);this.dummy.scale.set(size,size*2.6,size*.6);this.dummy.updateMatrix();this.heads.setMatrixAt(heads,this.dummy.matrix);
+        projectileTint(this.color,b.color,b.forgeLevel).multiplyScalar(Math.min(1.8,b.radiance)*forge.glow);
+        this.color.toArray(this.headColors,heads++*3);
+      }
     }
     for(const slot of this.bladePool){
       const b=slot.projectile;if(!b){slot.group.visible=false;continue;}
@@ -164,8 +193,9 @@ export class GameFX {
       if(emitting){slot.last.set(b.x,b.y,b.z);slot.group.position.copy(slot.last);slot.group.rotation.set(-1.05+(b.id%3-1)*.15,b.yaw-Math.PI/2,0,'YXZ');slot.group.scale.setScalar(b.scale);slot.drain=0;}
       else if(!alive)slot.drain+=dt;
       slot.group.visible=emitting||(!alive&&slot.drain<.15);
-      const u=slot.uniforms;u.uTime.value=t;u.uFormation.value=Math.min(1,Math.max(0,b.age-b.delay)*16);u.uLife.value=alive?Math.min(1,(b.life-b.age)*8):Math.max(0,1-slot.drain/.15);u.uImpact.value=alive?0:Math.min(1,slot.drain/.15);u.uColor.value.set(slot.config.energyColor);u.uPurple.value.set(slot.config.lightningColor);if(u.uRank)u.uRank.value=b.tier;if(u.uSpirit)u.uSpirit.value=b.spiritLevel/50;if(u.uGameStyle)u.uGameStyle.value=1;if(u.uFervor)u.uFervor.value=b.swordStyle?.strength||0;
-      if(emitting&&(b.spiritLevel||b.swordStyle?.shards)&&t-slot.lastShed>(b.primary?.16:.1)){this.shedSpellFragments(slot,b);slot.lastShed=t;}
+      const u=slot.uniforms;u.uTime.value=t;u.uFormation.value=Math.min(1,Math.max(0,b.age-b.delay)*16);u.uLife.value=alive?Math.min(1,(b.life-b.age)*8):Math.max(0,1-slot.drain/.15);u.uImpact.value=alive?0:Math.min(1,slot.drain/.15);if(u.uRank)u.uRank.value=b.tier;if(u.uSpirit)u.uSpirit.value=b.spiritLevel/50;if(u.uGameStyle)u.uGameStyle.value=1;if(u.uFervor)u.uFervor.value=b.swordStyle?.strength||0;
+      if(u.uForge)u.uForge.value=slot.config.forge;
+      if(emitting&&(b.spiritLevel||b.swordStyle?.shards||b.forgeLevel>=10)&&t-slot.lastShed>(b.primary?.16:.1)){this.shedSpellFragments(slot,b);slot.lastShed=t;}
       if(slot.wasAlive&&!alive&&b.retiredReason==='hit'){this.point.set(b.x,b.y,b.z);slot.trail.impact(this.point,t,slot.group.quaternion);}
       slot.trail.update(dt,t,slot.last,emitting,this.camera,slot.config,undefined,slot.group.quaternion);slot.wasAlive=alive;
       if(slot.drain>.4){slot.projectile=null;slot.group.visible=false;slot.trail.reset();}
@@ -200,8 +230,8 @@ export class GameFX {
     } else { this.storm.group.visible = false; this.portal.mesh.visible = this.targetSeal.mesh.visible = false; if (this.spirit) this.spirit.visible = false; }
   }
   shedSpellFragments(slot,b){
-    slot.group.updateMatrixWorld(true);this.color.set(b.skillAccent);
-    for(let j=0;j<Math.min(3,Math.max(b.skillStage,b.swordStyle?.shards||0));j++){
+    slot.group.updateMatrixWorld(true);projectileTint(this.color,b.skillAccent,b.forgeLevel);
+    for(let j=0;j<Math.min(3,Math.max(b.skillStage,b.swordStyle?.shards||0,projectileForge(b.forgeLevel).tier));j++){
       const shard=this.shards.find(s=>!s.alive);if(!shard)return;
       const index=(Math.floor(this.state.time*20)+j*8)%25;this.point.fromArray(this.bladeProfile,index*3).applyMatrix4(slot.group.matrixWorld);
       Object.assign(shard,{alive:true,x:this.point.x,y:this.point.y,z:this.point.z,vx:-Math.sin(b.yaw)*2+(j-1)*.8,vz:-Math.cos(b.yaw)*2,vy:1.3,life:.35+j*.07,age:0,size:.025+Math.max(b.spiritLevel,b.fervorLevel||0)*.0003,spin:5+j*3,r:this.color.r*1.5,g:this.color.g*1.5,b:this.color.b*1.5});

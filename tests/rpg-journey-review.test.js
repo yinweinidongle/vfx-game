@@ -57,15 +57,21 @@ test('optional malformed save fields recover independently; long play time and f
   storage.setItem(SAVE_KEY,JSON.stringify({...partial,kind:'constructor'}));assert.equal(readSave(storage),null);
 });
 
-test('post-victory levels and levels earned while reading a memory always lead to a usable reward screen', () => {
+test('post-victory levels and memory interactions preserve points without opening a blocking reward screen', () => {
   const state=new GameState();state.save.won=true;state.gainXP(95);
   let choices=0,resumed=0;
-  const ui={state,dialog:{open:true,close(){resumed++;}},game:{paused:true,input:{clear(){}},audio:{resume(){}}},boon(){choices++;}};
+  const ui={state,dialog:{open:true,close(){this.open=false;resumed++;}},game:{paused:true,input:{clear(){}},audio:{resume(){}}},boonPicker:{refresh(){choices++;}}};
   GameUI.prototype.handle.call(ui,{type:'level'});
-  assert.equal(choices,0,'finish the current interaction first');
-  GameUI.prototype.close.call(ui);assert.equal(choices,1);
-  state.chooseBoon('vitality');GameUI.prototype.close.call(ui);assert.equal(resumed,1);
-  ui.dialog.open=false;state.gainXP(state.save.level*95);GameUI.prototype.handle.call(ui,{type:'level'});assert.equal(choices,2);
+  assert.equal(choices,1);
+  GameUI.prototype.close.call(ui);
+  assert.equal(resumed,1);
+  assert.equal(ui.game.paused,false);
+  assert.equal(state.pendingBoons,1);
+  state.gainXP(state.save.level*95);GameUI.prototype.handle.call(ui,{type:'level'});
+  assert.equal(choices,2);
+  assert.equal(state.pendingBoons,2);
+  assert.ok(state.chooseBoon('vitality'));
+  assert.equal(state.pendingBoons,1);
 });
 
 test('maxed cultivation converts a pending level reward to spirit stones exactly once across reloads', () => {

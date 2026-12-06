@@ -81,6 +81,7 @@ export class GameState {
     const previous = this.growth,oldShield=this.vitality,oldSpirit=this.spirit,oldStats=this.stats;
     this.vitality=vitalityGrowth(this.save.boons.vitality);this.spirit=spiritGrowth(this.save.boons.spirit);
     this.stats=this.statsFor();this.growth=attackGrowth(this.kind,this.stats.damage,CLASSES[this.kind].damage,this.save.boons.power);
+    this.weaponEnhancement=this.gear.find(this.save.gearEquipped.weapon)?.enhance||0;
     this.player.shield=Math.min(this.vitality.capacity,(this.player.shield||0)+Math.max(0,this.vitality.capacity-(oldShield?.capacity||0)));
     this.player.energy=oldStats
       ? Math.min(this.stats.energyMax,this.player.energy+Math.max(0,this.stats.innateEnergy-oldStats.innateEnergy))
@@ -170,6 +171,7 @@ export class GameState {
     p.fervor=options.fervor===true;p.finisher=options.finisher===true;p.fervorSplash=false;p.spiritLevel=options.spiritLevel||0;p.skillStage=options.skillStage||0;p.skillAccent=options.skillAccent||p.color;
     p.fervorLevel=kind==='slash'?this.growth.stacks:0;p.swordStyle=kind==='slash'?swordEvolution(p.fervorLevel,p.spiritLevel):null;
     if(p.swordStyle){p.color=p.swordStyle.color;p.skillAccent=p.swordStyle.edge;}
+    p.forgeLevel=owner==='player' ? options.forgeLevel??this.weaponEnhancement : 0;
     p.launchY=p.y;p.hit.clear(); this.emit('projectile', { projectile: p }); return p;
   }
   volley(kind,target,yaw,damage,primary=false){
@@ -238,7 +240,7 @@ export class GameState {
       const x = p.x + (aimX - p.x) * limit, z = p.z + (aimZ - p.z) * limit;
       const color=this.spirit.level?skillColor(2,this.spirit.level):this.growth.color;
       Object.assign(area, { alive: true, owner: 'player', x, z, radius: 5*this.spirit.size, age: 0, delay: .85, life: 3.8, tick: .85, damage: this.stats.damage * 1.4*this.spirit.damage, tier:this.growth.tier, color, radiance:this.growth.radiance,spiritLevel:this.spirit.level,skillStage:this.spirit.stage,skillAccent:this.spirit.accent });
-      const event={x:p.x,z:p.z,targetX:x,targetZ:z,yaw:p.yaw,tier:this.growth.tier,color,spiritLevel:this.spirit.level,skillStage:this.spirit.stage,skillAccent:this.spirit.accent};
+      const event={x:p.x,z:p.z,targetX:x,targetZ:z,yaw:p.yaw,tier:this.growth.tier,color,spiritLevel:this.spirit.level,skillStage:this.spirit.stage,skillAccent:this.spirit.accent,forgeLevel:this.weaponEnhancement};
       this.haloVolley.begin(event,this.growth.haloCount+this.spirit.haloBonus,this.stats.damage*(.12+this.growth.tier*.015)*this.spirit.damage);
       this.emit('divine',event);
     }
@@ -268,7 +270,7 @@ export class GameState {
     // Only a normal attack's main projectile restores mana, once per attack interval.
     // Echoes, area ticks and spell bolts must never refill the entire pool.
     if(style?.primary&&!style.echo&&!style.fervor&&this.time-this.player.energyHitAt>=.45){this.player.energy=Math.min(this.stats.energyMax,this.player.energy+1);this.player.energyHitAt=this.time;}
-    this.emit('hit', { x: enemy.x, z: enemy.z, damage, critical, element, scale: enemy.scale,enemyId:enemy.id,primary:style?.primary,color:style?.color,radiance:style?.radiance,tier:style?.tier??this.growth.tier,echo:style?.echo,fervor:style?.fervor,finisher:style?.finisher,finishTier:style?.finishTier,finishRadius:style?.finishRadius,fervorSplash:style?.fervorSplash,spiritLevel:style?.spiritLevel||0,skillStage:style?.skillStage||0,skillAccent:style?.skillAccent });
+    this.emit('hit', { x: enemy.x, z: enemy.z, damage, critical, element, scale: enemy.scale,enemyId:enemy.id,primary:style?.primary,color:style?.color,radiance:style?.radiance,tier:style?.tier??this.growth.tier,echo:style?.echo,fervor:style?.fervor,finisher:style?.finisher,finishTier:style?.finishTier,finishRadius:style?.finishRadius,fervorSplash:style?.fervorSplash,spiritLevel:style?.spiritLevel||0,skillStage:style?.skillStage||0,skillAccent:style?.skillAccent,forgeLevel:style?.forgeLevel||0 });
     if (enemy.hp === 0) {
       enemy.state = 'dead'; this.save.kills++; this.gainXP(enemy.xp);
       this.drops.push({x:enemy.x, z:enemy.z, age:0, alive:true});
@@ -328,10 +330,14 @@ export class GameState {
     this.emit('toast', {text: `三道圆满，本次修行奖励折合 ${gold} 灵石。`});
   }
   chooseBoon(id) {
-    if (this.pendingBoons <= 0 || !BOONS.some(b => b.id === id) || this.save.boons[id]>=MAX_FERVOR) return;
-    this.save.boons[id]++; this.pendingBoons--; this.save.pendingBoons=this.pendingBoons; this.recalculate(); this.player.hp = this.stats.hp; this.saveDirty = true;
-    if(id==='vitality'){this.player.shield=this.vitality.capacity;this.player.shieldDelay=0;}
+    if (this.dead || this.pendingBoons <= 0 || !BOONS.some(b => b.id === id) || this.save.boons[id]>=MAX_FERVOR) return false;
+    const oldMax=this.stats.hp;
+    this.save.boons[id]++; this.pendingBoons--; this.save.pendingBoons=this.pendingBoons;
+    this.recalculate();
+    this.player.hp=Math.min(this.stats.hp,this.player.hp+this.stats.hp-oldMax);
+    this.saveDirty=true;
     this.settleCappedBoons();
+    return true;
   }
   grantItem(id) {
     if (!this.save.inventory.includes(id)) this.save.inventory.push(id);
@@ -554,7 +560,7 @@ export class GameState {
         if(b.fervor)this.fervorVolley.impact(b,e);
         if (b.kind === 'frost') for (let i = 0; i < 3+Math.min(3,b.skillStage); i++) {
           const target = this.enemies.filter(n => n.hp > 0 && n !== e && distance(n, e) < 9)[i];
-          if (target) this.launch('spirit', 'player', e.x, e.z, b.yaw + (i - 1), b.damage * .32, { target, speed: 18, tier:b.tier, color:b.color, radiance:b.radiance,spiritLevel:b.spiritLevel,skillStage:b.skillStage,skillAccent:b.skillAccent, echo:true });
+          if (target) this.launch('spirit', 'player', e.x, e.z, b.yaw + (i - 1), b.damage * .32, { target, speed: 18, tier:b.tier, color:b.color, radiance:b.radiance,spiritLevel:b.spiritLevel,skillStage:b.skillStage,skillAccent:b.skillAccent, echo:true, forgeLevel:b.forgeLevel });
         }
         if (!b.pierce||!this.enemies.some(n=>n.hp>0&&!b.hit.has(n.id)&&distance(n,e)<12)) {b.retiredReason='hit'; b.x=e.x;b.z=e.z;b.y=heightAt(e.x,e.z)+1.1;b.alive=false;b.retiredAt=this.time;break; }
       }

@@ -5,6 +5,7 @@ import { GameState } from '../src/game/GameState.js';
 import { ENCOUNTERS } from '../src/game/GameData.js';
 import { GameProjectileTrails } from '../src/game/GameProjectileTrails.js';
 import { GameSpiritBolts, isSpiritBolt } from '../src/game/GameSpiritBolts.js';
+import { projectileForge, projectileTint } from '../src/game/ProjectileForge.js';
 
 function arena(power=0){
   const state=new GameState('cultivator');state.player.x=-29;state.player.z=16;
@@ -52,4 +53,30 @@ test('sustained high-rank volleys reuse finite pools and defeat clears all dedic
   for(let i=0;i<420;i++){state.attack(enemy.x,enemy.z);step();assert.ok(fx.body.count<=96&&fx.fragments.count<=192&&fx.flashes.count<=24);}
   assert.equal(matrix,fx.body.instanceMatrix.array);assert.equal(sparks,fx.sparks);assert.equal(impacts,fx.impacts);assert.ok(matrix.every(Number.isFinite));
   state.dead=true;fx.update(1/60);assert.equal(fx.body.count,0);assert.equal(fx.fragments.count,0);assert.equal(fx.flashes.count,0);fx.dispose();trails.dispose();
+});
+
+test('each weapon enhancement widens, lengthens and brightens the flight profile without retinting existing shots',()=>{
+  for(let i=1;i<=20;i++){
+    const previous=projectileForge(i-1),next=projectileForge(i);
+    assert.ok(next.width>previous.width&&next.length>previous.length&&next.glow>previous.glow);
+    assert.notEqual(projectileTint(new T.Color(),'#80dfff',i-1).getHex(),projectileTint(new T.Color(),'#80dfff',i).getHex());
+  }
+  const {state,enemy,trails,fx,step}=arena();
+  const weapon=state.gear.grant({slot:'weapon',rarity:1,enhance:20},false);
+  state.gear.equip(weapon.uid);
+  assert.ok(state.attack(enemy.x,enemy.z));
+  const enhanced=state.projectiles.find(b=>b.alive&&b.primary);
+  assert.equal(enhanced.forgeLevel,20);
+  assert.equal(state.launch('enemy','enemy',-30,0,0,1).forgeLevel,0);
+  state.gear.unequip('weapon');
+  const plain=state.launch('spirit','player',-29,16,Math.PI,10,{primary:true,color:enhanced.color,target:enemy});
+  assert.equal(plain.forgeLevel,0);
+  for(let i=0;i<12;i++)step();
+  assert.equal(enhanced.forgeLevel,20);
+  const data=fx.body.geometry.attributes.aData;
+  assert.equal(data.getZ(0),1);
+  assert.equal(data.getZ(fx.body.count-1),0);
+  for(let i=0;i<40;i++)step();
+  assert.equal(trails.geometry.attributes.aForge.getX(enhanced.id*128),1);
+  fx.dispose();trails.dispose();
 });

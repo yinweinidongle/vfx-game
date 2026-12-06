@@ -6,7 +6,7 @@ const random=i=>Math.sin(i*127.1+13.7)*43758.5453-Math.floor(Math.sin(i*127.1+13
 export class HaloBolts{
  constructor(parent,camera,config,capacity=COUNT){
   const COUNT=this.capacity=Math.max(96,Math.min(160,capacity));
-  this.camera=camera;this.config=config;this.group=new THREE.Group();this.group.name='Celestial wheel homing lights';parent.add(this.group);
+  this.camera=camera;this.config=config;this.forge=0;this.group=new THREE.Group();this.group.name='Celestial wheel homing lights';parent.add(this.group);
   this.events=[];this.p=new THREE.Vector3();this.previous=new THREE.Vector3();this.direction=new THREE.Vector3();this.view=new THREE.Vector3();this.side=new THREE.Vector3();this.cross=new THREE.Vector3();this.point=new THREE.Vector3();this.target=new THREE.Vector3(7.5,1.25,0);this.zAxis=new THREE.Vector3(0,0,1);this.dummy=new THREE.Object3D();
   this.heads=new THREE.InstancedMesh(new THREE.OctahedronGeometry(1,0),new THREE.MeshBasicMaterial({color:new THREE.Color(1.6,2.8,3.8)}),COUNT);
   this.heads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.heads.frustumCulled=false;this.group.add(this.heads);
@@ -17,9 +17,18 @@ export class HaloBolts{
    if(j<SAMPLES-1)index.push(v,v+1,v+2,v+1,v+3,v+2);
   }
   this.geometry=new THREE.BufferGeometry();this.geometry.setAttribute('position',new THREE.BufferAttribute(this.positions,3).setUsage(THREE.DynamicDrawUsage));this.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2));this.geometry.setAttribute('aAlpha',new THREE.BufferAttribute(this.alpha,1).setUsage(THREE.DynamicDrawUsage));this.geometry.setIndex(index);
-  this.material=new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uTint:{value:new THREE.Color(1,1,1)}},transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,
+  this.material=new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uTint:{value:new THREE.Color(1,1,1)},uForge:{value:0}},transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,
    vertexShader:`attribute float aAlpha;varying vec2 vUv;varying float vAlpha;void main(){vUv=uv;vAlpha=aAlpha;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-   fragmentShader:`uniform float uTime;uniform vec3 uTint;varying vec2 vUv;varying float vAlpha;void main(){float edge=abs(vUv.y*2.-1.);float soft=pow(max(0.,1.-edge),1.7);float core=exp(-edge*edge*38.);float flow=.82+.18*sin(vUv.x*39.+uTime*18.);vec3 color=mix(vec3(.16,.35,1.3),vec3(1.45,2.9,3.8),core);float a=soft*vAlpha*flow;if(a<.008)discard;gl_FragColor=vec4(color*uTint,a);}`});
+   fragmentShader:`uniform float uTime,uForge;uniform vec3 uTint;varying vec2 vUv;varying float vAlpha;
+    void main(){
+     float edge=abs(vUv.y*2.-1.),soft=pow(max(0.,1.-edge),1.7),core=exp(-edge*edge*38.);
+     float flow=.82+.18*sin(vUv.x*39.+uTime*18.);
+     float seam=exp(-abs(edge-.44-sin(vUv.x*16.-uTime*7.)*.10)/max(.035,fwidth(edge)*.55));
+     seam*=smoothstep(.2,.25,uForge)*pow(.5+.5*sin(vUv.x*29.-uTime*16.),3.);
+     vec3 color=mix(vec3(.16,.35,1.3),vec3(1.45,2.9,3.8),core);
+     color=mix(color*uTint,uTint*(.21+core*(2.2+uForge*1.4)),min(1.,uForge*1.35))+uTint*seam*(.8+uForge*1.7);
+     float a=(soft+seam*.28)*vAlpha*flow;if(a<.008)discard;gl_FragColor=vec4(color,a);
+    }`});
   this.trails=new THREE.Mesh(this.geometry,this.material);this.trails.frustumCulled=false;this.trails.renderOrder=3;this.group.add(this.trails);
   this.hitAges=new Float32Array(COUNT*2);this.hitKinds=new Float32Array(COUNT*2);
   const flashes=new THREE.PlaneGeometry(2,2);flashes.setAttribute('aAge',new THREE.InstancedBufferAttribute(this.hitAges,1).setUsage(THREE.DynamicDrawUsage));flashes.setAttribute('aKind',new THREE.InstancedBufferAttribute(this.hitKinds,1));
@@ -55,7 +64,7 @@ export class HaloBolts{
  }
  update(t){
   const COUNT=this.capacity;
-  this.material.uniforms.uTime.value=t;this.targetAtTime?.(t,this.target);let heads=0,tails=0,shards=0;this.hitPulse=0;
+  this.material.uniforms.uTime.value=t;this.material.uniforms.uForge.value=this.forge;this.targetAtTime?.(t,this.target);let heads=0,tails=0,shards=0;this.hitPulse=0;
   this.hitAges.fill(-1);
   for(const e of this.events){
    if(e.live&&!e.started)continue;
@@ -66,14 +75,14 @@ export class HaloBolts{
     this.dummy.position.copy(this.p);this.dummy.quaternion.setFromUnitVectors(this.zAxis,this.direction);this.dummy.scale.set(e.size,e.size,e.size*2.5);this.dummy.updateMatrix();this.heads.setMatrixAt(heads++,this.dummy.matrix);
    }
    if(t>=e.launch&&age<.24){
-    const head=Math.min(t,e.hit),span=Math.min(.28,head-e.launch);
+    const head=Math.min(t,e.hit),span=Math.min(.28+this.forge*.16,head-e.launch);
     for(let plane=0;plane<2;plane++)for(let j=0;j<SAMPLES;j++){
      const s=j/(SAMPLES-1),sampleTime=head-span*s,v=tails*SAMPLES*4+plane*SAMPLES*2+j*2;
      this.sample(e,sampleTime,this.p);this.sample(e,Math.max(e.launch,sampleTime-.003),this.previous);
      this.direction.subVectors(this.p,this.previous);if(this.direction.lengthSq()<.000001)this.direction.subVectors(e.p1,e.start);this.direction.normalize();
      if(age>=0)this.p.lerp(target,clamp(age/.24,0,1)*Math.pow(1-s,2));
      this.view.subVectors(this.camera.position,this.p).normalize();this.side.crossVectors(this.direction,this.view).normalize();if(this.side.lengthSq()<.001)this.side.set(0,0,1);this.cross.crossVectors(this.direction,this.side).normalize();
-     const axis=plane===0?this.side:this.cross,width=e.size*(1.15+.45*Math.sin(s*3.14))*(1-s)*drain;
+     const axis=plane===0?this.side:this.cross,width=e.size*(1.15+.45*Math.sin(s*3.14))*(1-s)*drain*(1+.63*this.forge);
      for(let k=0;k<2;k++){const sign=k?1:-1;this.point.copy(this.p).addScaledVector(axis,width*sign).toArray(this.positions,(v+k)*3);this.alpha[v+k]=Math.pow(1-s,1.25)*drain*(plane? .45:.85);}
     }tails++;
    }

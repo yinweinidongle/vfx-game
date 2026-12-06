@@ -15,7 +15,7 @@ export class GameHaloVolley{
   }
   begin(event,count,damage){
     this.reset();this.active=true;this.count=clamp(Math.round(count),1,CAPACITY);this.startedAt=this.state.time;this.originX=event.x-Math.sin(event.yaw)*2.5;
-    this.originZ=event.z-Math.cos(event.yaw)*2.5;this.baseY=heightAt(this.originX,this.originZ);this.yaw=event.yaw;this.damage=damage;this.style={color:event.color,tier:event.tier||0,radiance:stateRadiance(this.state)};
+    this.originZ=event.z-Math.cos(event.yaw)*2.5;this.baseY=heightAt(this.originX,this.originZ);this.yaw=event.yaw;this.damage=damage;this.style={color:event.color,tier:event.tier||0,radiance:stateRadiance(this.state),forgeLevel:event.forgeLevel||0};
   }
   target(x,z,offset=0){
     let best=null,score=Infinity;

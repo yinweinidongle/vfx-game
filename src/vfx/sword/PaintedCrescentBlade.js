@@ -108,7 +108,7 @@ const vertexShader=`
   void main(){vUv=uv;vProfile=aProfile;vec4 mv=modelViewMatrix*vec4(position,1.);vNormal=normalize(normalMatrix*normal);vView=-mv.xyz;gl_Position=projectionMatrix*mv;}
 `;
 const fragmentShader=`
-  uniform sampler2D uPaintMap,uFlowMap;uniform vec3 uColor,uPurple;uniform float uTime,uFormation,uLife,uImpact,uHasTexture,uRank,uSpirit,uGameStyle,uFervor;
+  uniform sampler2D uPaintMap,uFlowMap;uniform vec3 uColor,uPurple;uniform float uTime,uFormation,uLife,uImpact,uHasTexture,uRank,uSpirit,uGameStyle,uFervor,uForge;
   varying vec2 vUv,vProfile;varying vec3 vNormal,vView;
   float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
@@ -158,6 +158,13 @@ const fragmentShader=`
       color=mix(color,pearl*(1.35+uFervor*.5+sweep2*.35),clamp(leading*.9+core*.24,0.,.95));
       color+=uPurple*(crack*(.18+uFervor*.88+uSpirit*.3)+stripe*.32*uFervor)*(1.-leading*.7);
       color+=pearl*rune*(.3+uFervor*.7)+uColor*sweep2*.27*uFervor;
+      float groove=vProfile.y-(.61+sin(vProfile.x*20.+flow*2.)*.04);
+      float etched=exp(-abs(groove)/max(.018,fwidth(groove)*.72));
+      float runes=pow(.5+.5*sin(vProfile.x*70.-uTime*(11.+uForge*15.)),9.);
+      float interior=1.-leading*.76;
+      color*=1.+uForge*.27;
+      color+=uColor*interior*etched*runes*smoothstep(.45,.50,uForge)*(1.1+uForge);
+      color+=mix(uColor,pearl,.26)*stripe*interior*smoothstep(.72,.75,uForge)*.60;
     }
     float fresnel=pow(max(0.,1.-abs(dot(normalize(vNormal),normalize(vView)))),3.);
     color+=uColor*fresnel*.045*art.a;
@@ -196,7 +203,7 @@ export class PaintedCrescentBlade extends CrescentBlade{
   }
   installTexture(texture,profile,options={}){
     const geometry=createPaintedCrescentGeometry(profile,options.bands??16);
-    const uniforms={...this.uniforms,uPaintMap:{value:texture},uRank:{value:0},uSpirit:{value:0},uGameStyle:{value:0},uFervor:{value:0}};
+    const uniforms={...this.uniforms,uPaintMap:{value:texture},uRank:{value:0},uSpirit:{value:0},uGameStyle:{value:0},uFervor:{value:0},uForge:{value:0}};
     const material=new THREE.ShaderMaterial({uniforms,vertexShader,fragmentShader,transparent:true,depthWrite:false,depthTest:true,side:THREE.FrontSide,blending:THREE.NormalBlending});
     const mesh=new THREE.Mesh(geometry,material);mesh.name='Alpha-contoured painted energy';mesh.frustumCulled=false;mesh.renderOrder=4;
     for(const previous of this.meshes){previous.removeFromParent();previous.geometry.dispose();previous.material.dispose();}

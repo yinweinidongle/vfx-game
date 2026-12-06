@@ -78,11 +78,11 @@ test('awakening camera pulls from character close-up to battlefield, stays finit
   director.begin(3);director.cancel();director.update(.3,eye,focus);assert.equal(director.label,'');assert.equal(s.awakening.active,true,'camera cancellation does not cancel actual lightning');
 });
 
-test('level and victory dialogs wait for the last strike; pausing mid-awakening cannot lock pending growth',()=>{
-  const s=arena();s.cast(3,-28,13);s.pendingBoons=1;let boons=0,victories=0,closed=0;
-  const ui={state:s,boon:()=>boons++,victory:()=>victories++,dialog:{close:()=>closed++},game:{paused:true,audio:{resume(){}},input:{clear(){}}}};
-  GameUI.prototype.handle.call(ui,{type:'level'});assert.equal(boons,0);assert.equal(ui.deferredBoon,true);
+test('level-up exposes buffered points during an awakening; only victory waits until the last strike',()=>{
+  const s=arena();s.cast(3,-28,13);s.pendingBoons=1;let refreshed=0,victories=0,closed=0;
+  const ui={state:s,boonPicker:{refresh:()=>refreshed++},victory:()=>victories++,dialog:{close:()=>closed++},game:{paused:true,audio:{resume(){}},input:{clear(){}}}};
+  GameUI.prototype.handle.call(ui,{type:'level'});assert.equal(refreshed,1);
   GameUI.prototype.close.call(ui);assert.equal(closed,1);assert.equal(ui.game.paused,false);
-  s.awakening.active=false;GameUI.prototype.handle.call(ui,{type:'awakeningEnd'});assert.equal(boons,1);GameUI.prototype.close.call(ui);assert.equal(closed,1,'growth must be chosen after the skill finishes');
+  assert.equal(s.pendingBoons,1);
   s.awakening.active=true;GameUI.prototype.handle.call(ui,{type:'victory'});assert.equal(victories,0);s.awakening.active=false;GameUI.prototype.handle.call(ui,{type:'awakeningEnd'});assert.equal(victories,1);
 });

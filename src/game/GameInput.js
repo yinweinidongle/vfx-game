@@ -12,6 +12,7 @@ export class GameInput {
         if (e.code === 'Escape') game.lootReveal.skip();
         return;
       }
+      if (game.ready && !game.paused && game.ui?.boonPicker?.handleKey(e)) return;
       if (e.code === 'Escape') { if (!game.ready || !game.ui || game.saveBlocked) return; if (!game.ui.dialog.open) { e.preventDefault(); game.ui.pause(); } return; }
       if (game.paused || !game.ready) return;
       if (['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault();

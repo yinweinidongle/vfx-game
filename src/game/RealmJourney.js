@@ -72,7 +72,7 @@ export class RealmJourney {
 
   enter(id) {
     const realm = REALM_LOCATIONS.find(def => def.id === id), state = this.state;
-    if (!realm || this.realm || state.dead || state.awakening.active || state.pendingBoons || !state.gear.canTrade()) return false;
+    if (!realm || this.realm || state.dead || state.awakening.active || !state.gear.canTrade()) return false;
     const abyss = id === 'abyss';
     if (abyss && (state.save.level < ABYSS_BOOK.level || state.save.abyssBooks < ABYSS_ENTRY_COST)) return false;
     const camp = INTERACTABLES.find(site => site.type === 'camp' && distance(site,state.player)<5);

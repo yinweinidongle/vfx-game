@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { fervorSource } from './GameFervorVolley.js';
 import { MAX_FERVOR } from './AttackGrowth.js';
+import {projectileForge,projectileTint} from './ProjectileForge.js';
 
 /** Faceted, double-tapered needles: no fins, sword guards or broad glyph plates. */
 export function fervorGeometry(kind){
@@ -71,7 +72,8 @@ export class GameFervorVFX{
       this.trails.getDirection(b.id,this.direction);this.dummy.position.set(b.x,b.y,b.z);
       this.dummy.quaternion.setFromUnitVectors(this.up,this.direction);this.dummy.scale.setScalar(b.finisher?.82:.62);
       if(consuming)this.dummy.scale.y*=Math.max(.001,1-drain/.075);
-      this.color.set(b.color);this.write(this.flight,count++,1,b.finisher?.9:.25);
+      projectileTint(this.color,b.color,b.forgeLevel,.78);
+      this.write(this.flight,count++,1,(b.finisher?.9:.25)+projectileForge(b.forgeLevel).amount*.8);
     }
     this.flight.count=count;
     for(const mesh of [this.formation,this.flight]){mesh.material.uniforms.uTime.value=t;mesh.instanceMatrix.needsUpdate=true;for(const a of Object.values(mesh.geometry.attributes))if(a.isInstancedBufferAttribute)a.needsUpdate=true;}

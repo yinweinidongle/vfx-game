@@ -3,9 +3,31 @@ import assert from 'node:assert/strict';
 import { GameState, readSave } from '../src/game/GameState.js';
 import { ENCOUNTERS, SAVE_KEY, SKILLS, isLand } from '../src/game/GameData.js';
 import { GameNavigation } from '../src/game/GameNavigation.js';
+import { experienceToNext } from '../src/game/Progression.js';
 const idle={dx:0,dz:0};
 const advance=(s,seconds)=>{for(let i=0;i<Math.ceil(seconds*60);i++)s.update(1/60,idle);};
 const storage=()=>{const m=new Map();return{getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v)};};
+
+test('earned points accumulate through combat and saving, and spending them preserves missing health',()=>{
+  const state=new GameState();
+  state.gainXP(experienceToNext(1)+experienceToNext(2)+experienceToNext(3));
+  assert.equal(state.pendingBoons,3);
+  const slot=storage();
+  assert.ok(state.write(slot));
+  const loaded=new GameState('sword',readSave(slot));
+  loaded.player.hp-=70;
+  const startingHP=loaded.player.hp;
+  const damage=loaded.stats.damage;
+  assert.ok(loaded.chooseBoon('power'));
+  assert.equal(loaded.player.hp,startingHP);
+  assert.ok(loaded.stats.damage>damage);
+  assert.ok(loaded.chooseBoon('vitality'));
+  assert.equal(loaded.player.hp,startingHP+35);
+  assert.equal(loaded.pendingBoons,1);
+  assert.ok(loaded.attack(loaded.player.x,loaded.player.z-6));
+  assert.ok(loaded.realms.enter('tide'));
+  assert.equal(loaded.pendingBoons,1);
+});
 
 test('RPG primary attacks consume their own recovery window and skills cause real damage and control',()=>{
   const s=new GameState('sword');s.player.x=-29;s.player.z=10;s.spawn(ENCOUNTERS[0]);const e=s.enemies[0];

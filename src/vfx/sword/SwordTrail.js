@@ -15,7 +15,7 @@ const vertexShader = /* glsl */`
   }
 `;
 const fragmentShader = /* glsl */`
-  uniform float uTime,uDrain,uGameStyle,uFervor;
+  uniform float uTime,uDrain,uGameStyle,uFervor,uForge;
   uniform vec3 uColor,uPurple;
   varying vec2 vUv;varying float vLife;
   float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -47,6 +47,12 @@ const fragmentShader = /* glsl */`
       color=mix(uColor*.28,uPurple*.48,across*.55+along*.35);
       color+=uColor*stream*(.45+uFervor*1.8)*fire+mix(uColor,uPurple,.5)*spine*(.25+uFervor*.7);
       alpha=(.09+n*.10+stream*(.10+uFervor*.22)*fire+spine*.13)*edge*pow(1.-along,1.65)*vLife*seam*(1.-torn);
+      float channel=abs(across-.5)-(.22+.07*sin(along*9.-uTime*6.));
+      float braid=exp(-abs(channel)/max(.016,fwidth(channel)*.66))*smoothstep(.20,.25,uForge);
+      float teeth=pow(.5+.5*sin(along*48.-uTime*23.+across*4.),8.);
+      float breaks=.52+.48*sin(along*17.-uTime*13.+n*4.);
+      color+=uColor*(braid*(1.2+teeth*smoothstep(.45,.50,uForge)*2.)*breaks+spine*uForge*1.53);
+      alpha+=(braid*(.19+uForge*.24)+uForge*.18*(spine+stream))*edge*tail*vLife*seam*(1.-torn);
     }
     if(alpha<.003)discard;
     gl_FragColor=vec4(color,alpha);
@@ -104,7 +110,7 @@ export class SwordTrail {
     this.geometry.setAttribute('uv',new THREE.BufferAttribute(this.uvs,2).setUsage(THREE.DynamicDrawUsage));
     this.geometry.setAttribute('aLife',new THREE.BufferAttribute(this.life,1).setUsage(THREE.DynamicDrawUsage));
     this.geometry.setIndex(new THREE.BufferAttribute(indices,1));this.geometry.setDrawRange(0,0);
-    this.material=new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uDrain:{value:0},uGameStyle:{value:0},uFervor:{value:0},uColor:{value:this.color},uPurple:{value:this.purple}},vertexShader,fragmentShader,transparent:true,depthWrite:false,depthTest:true,side:THREE.FrontSide,blending:THREE.NormalBlending});
+    this.material=new THREE.ShaderMaterial({uniforms:{uTime:{value:0},uDrain:{value:0},uGameStyle:{value:0},uFervor:{value:0},uForge:{value:0},uColor:{value:this.color},uPurple:{value:this.purple}},vertexShader,fragmentShader,transparent:true,depthWrite:false,depthTest:true,side:THREE.FrontSide,blending:THREE.NormalBlending});
     this.mesh=new THREE.Mesh(this.geometry,this.material);this.mesh.frustumCulled=false;this.mesh.renderOrder=3;this.group.add(this.mesh);
     // Compatibility for callers inspecting pooled trail resources: one layer,
     // one draw, one geometry. There are no separate core or endpoint ribbons.
@@ -170,6 +176,8 @@ export class SwordTrail {
    * plane. Omitting it preserves the original +X-to-direction behavior. */
   update(dt,time,position,emitting,camera,config=this.config,direction,orientation){
     this.config=config;this.age+=dt;this.material.uniforms.uGameStyle.value=config.gameStyle?1:0;this.material.uniforms.uFervor.value=config.fervorStrength||0;
+    const forge=config.forge||0;
+    this.material.uniforms.uForge.value=forge;
     const size=config.bladeSize??config.arrowSize??1,trailLength=Math.max(.1,config.trailLength??5.5);
     this.color.set(config.energyColor??config.frostColor??'#39dfff');this.purple.set(config.lightningColor??'#9170ff');
     if(direction)this.forward.copy(direction).normalize();else this.forward.set(1,0,0);
@@ -221,7 +229,7 @@ export class SwordTrail {
       this.sampleOrientation.fromArray(this.orientationHistory,k).normalize();
       this._setBasis(this.sampleOrientation);
       const u=THREE.MathUtils.clamp(this.distances[row]/effectiveLength,0,1);
-      const taper=Math.pow(Math.max(0,1-u),1.55)*Math.exp(-u*.8),curve=Math.pow(Math.max(0,1-u),.78);
+      const taper=Math.pow(Math.max(0,1-u),1.55)*Math.exp(-u*.8)*(1+Math.sin(u*Math.PI)*forge*.85),curve=Math.pow(Math.max(0,1-u),.78);
       const wave=Math.sin(u*Math.PI)*size*taper,phase=this.distances[row]*2.8-time*7.5;
       for(let column=0;column<CROSS;column++){
         const v=column/(CROSS-1),profile=column*3,across=Math.sin(v*Math.PI);

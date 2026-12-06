@@ -33,7 +33,8 @@ test('every vitality level increases real capacity and visible shell strength, w
   let capacity=0,presence=0;
   for(let n=1;n<=50;n++){const v=vitalityGrowth(n);assert.ok(v.capacity>capacity&&v.presence>presence);capacity=v.capacity;presence=v.presence;}
   const s=fixture(10);s.hurt(70);const shield=s.player.shield;s.recalculate();s.grantItem('jade');s.equip('jade');assert.equal(s.player.shield,shield);
-  s.pendingBoons=1;s.chooseBoon('vitality');assert.equal(s.player.shield,s.vitality.capacity);
+  const oldCapacity=s.vitality.capacity;
+  s.pendingBoons=1;s.chooseBoon('vitality');assert.equal(s.player.shield,shield+s.vitality.capacity-oldCapacity);
   const restored=new GameState('ice',readSave({getItem:()=>JSON.stringify(s.save)}));assert.equal(restored.player.shield,restored.vitality.capacity);
   s.player.invulnerable=0;s.hurt(s.stats.hp+s.vitality.capacity+1);assert.ok(s.dead);s.revive();assert.equal(s.player.shield,s.vitality.capacity);
 });
