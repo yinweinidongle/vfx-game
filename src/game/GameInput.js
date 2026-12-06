@@ -1,6 +1,9 @@
+const ATTACK_BUFFER_TIME = .16;
+
 export class GameInput {
   constructor(game, canvas) {
     this.game = game; this.canvas = canvas; this.keys = new Set(); this.dx = 0; this.dz = 0; this.attacking = false; this.clickTarget = null;
+    this.attackBuffer = 0;
     this.mouse = { x: 0, y: 0 }; this.pointerKnown = false; this.abort = new AbortController(); const opts = { signal: this.abort.signal };
     window.addEventListener('keydown', e => {
       if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
@@ -24,8 +27,18 @@ export class GameInput {
     }, opts);
     window.addEventListener('keyup', e => this.keys.delete(e.code), opts); window.addEventListener('blur', () => this.clear(), opts);
     canvas.addEventListener('pointermove', e => this.position(e), opts);
-    canvas.addEventListener('pointerdown', e => { this.position(e); if(game.lootReveal?.active)return;game.audio.start(); if (game.paused||!game.ready) return; if (e.button === 0) this.attacking = true; if (e.button === 2) { game.updateAim();const p=game.state.player;this.path=game.navigation.find(p.x,p.z,game.aim.x,game.aim.z);this.pathIndex=0;this.clickTarget=this.path?.[0]||null;if(!this.path)game.ui.toast('此处暂时无法到达，试着沿石路前进。'); } }, opts);
+    canvas.addEventListener('pointerdown', e => {
+      this.position(e);
+      if (game.paused || !game.ready || game.lootReveal?.active) return;
+      if (e.button === 0) {
+        this.attacking = true;
+        this.attackBuffer = ATTACK_BUFFER_TIME;
+      }
+      game.audio.start();
+      if (e.button === 2) { game.updateAim();const p=game.state.player;this.path=game.navigation.find(p.x,p.z,game.aim.x,game.aim.z);this.pathIndex=0;this.clickTarget=this.path?.[0]||null;if(!this.path)game.ui.toast('此处暂时无法到达，试着沿石路前进。'); }
+    }, opts);
     window.addEventListener('pointerup', e => { if (e.button === 0) this.attacking = false; }, opts);
+    window.addEventListener('pointercancel', () => { this.attacking=false;this.attackBuffer=0; }, opts);
     canvas.addEventListener('contextmenu', e => e.preventDefault(), opts);
     canvas.addEventListener('wheel', e => { e.preventDefault(); game.skillCamera.cancel();game.zoom = Math.max(14,Math.min(28,game.zoom+e.deltaY*.015)); }, { ...opts, passive: false });
   }
@@ -40,6 +53,13 @@ export class GameInput {
       this.dx=this.clickTarget?this.clickTarget.x-p.x:0;this.dz=this.clickTarget?this.clickTarget.z-p.z:0;
     }
   }
-  clear() { this.keys.clear(); this.dx=this.dz=0; this.attacking=false; this.clickTarget=null; }
+  updateAttack(dt) {
+    // A complete click can arrive between two animation frames.
+    if (!this.attacking && this.attackBuffer<=0) return;
+    const {aim,state}=this.game;
+    if (state.attack(aim.x,aim.z)) this.attackBuffer=0;
+    else this.attackBuffer=Math.max(0,this.attackBuffer-dt);
+  }
+  clear() { this.keys.clear(); this.dx=this.dz=0; this.attacking=false;this.attackBuffer=0;this.clickTarget=null; }
   dispose() { this.abort.abort(); }
 }

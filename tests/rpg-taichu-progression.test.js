@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Box3,Matrix4,PerspectiveCamera,Scene,Vector3} from 'three';
+import {Box3,Group,Matrix4,PerspectiveCamera,Scene,Vector3} from 'three';
 import {GameState, readSave} from '../src/game/GameState.js';
 import {ENCOUNTERS, SAVE_KEY, heightAt} from '../src/game/GameData.js';
 import {encounterProfile} from '../src/game/EncounterDirector.js';
@@ -9,6 +9,7 @@ import {GEAR_CAPACITY, GEAR_SLOTS, TAICHU_RARITY, gearSellValue, lootRoll, shopS
 import {TAICHU_MODELS, equipmentProfile} from '../src/game/EquipmentCatalog.js';
 import {rollSpiritStones} from '../src/game/SpiritStones.js';
 import {GameLootVFX} from '../src/game/GameLootVFX.js';
+import {TaichuAfterimages} from '../src/game/TaichuAfterimages.js';
 import {equipmentSources, lootSources} from './helpers/equipment-assets.js';
 
 function reload(state) {
@@ -113,25 +114,25 @@ test('Taichu stays protected in an entirely locked full bag and through a world 
   assert.equal(reloaded.drops.length,0);
 });
 
-test('Taichu rolls fill missing equipment families across the bag and pending pickups', () => {
+test('Taichu can roll the same equipment the player already wears or has on the ground', () => {
   const state = new GameState('sword');
   state.save.level = 75;
   state.gear.equip(state.gear.grant({slot:'armor',rarity:3,level:51,enhance:12},false).uid);
   const enemy = {abyss:true,abyssBoss:true,level:100,x:state.player.x,z:state.player.z};
-  const families = ['boots','wings','cloak','dao','jian'];
   state.random = () => 0;
-  for (const family of families) {
+  for (let i=0;i<2;i++) {
     state.gear.drop(enemy);
     const drop = state.drops.at(-1);
-    assert.equal(equipmentProfile(drop.gear,state.kind).family,family);
+    assert.equal(drop.gear.slot,'armor');
     assert.equal(drop.gear.rarity,TAICHU_RARITY);
   }
   const restored = reload(state);
-  assert.deepEqual(restored.drops.map(d=>equipmentProfile(d.gear,restored.kind).family),families);
+  assert.deepEqual(restored.drops.map(d=>d.gear.slot),['armor','armor']);
   restored.drops[0].pickup = {flying:true};
   restored.random = () => 0;
   restored.gear.drop(enemy);
-  assert.equal(restored.drops.at(-1).gear.rarity,2);
+  assert.equal(restored.drops.at(-1).gear.rarity,TAICHU_RARITY);
+  assert.equal(restored.drops.at(-1).gear.slot,'armor');
 });
 
 test('gear lifts, curves toward the moving player and grants only on arrival, including after reload', () => {
@@ -319,6 +320,32 @@ function suitCombat() {
   s.events.length=0;
   return s;
 }
+
+test('Taichu echoes and their wake follow motion, fade at rest and clear on a teleport',()=>{
+  const scene=new Scene(),model=new Group();
+  scene.add(model);
+  const echoes=new TaichuAfterimages(scene,model);
+  const tick=(x,dash=false)=>{
+    model.position.set(x,heightAt(x,0),0);
+    echoes.update(1/60,true,x,0,dash);
+  };
+  for(let i=0;i<42;i++)tick(i*.14);
+  const visible=echoes.slots.filter(slot=>slot.root.visible&&slot.clearance.value>.5);
+  assert.ok(visible.length>=3);
+  assert.ok(visible.every(slot=>slot.root.position.x<model.position.x));
+  assert.ok(echoes.wake.geometry.drawRange.count>0);
+  assert.ok(echoes.wake.geometry.attributes.position.array.every(Number.isFinite));
+  for(let i=0;i<16;i++)tick(6+i*.41,true);
+  assert.ok(echoes.slots.some(slot=>slot.root.visible&&slot.dash.value===1));
+  for(let i=0;i<60;i++)tick(model.position.x);
+  assert.equal(echoes.wake.geometry.drawRange.count,0);
+  assert.ok(echoes.slots.every(slot=>!slot.root.visible));
+  for(let i=0;i<12;i++)tick(12.2+i*.16);
+  tick(100);
+  assert.ok(echoes.slots.every(slot=>!slot.root.visible));
+  assert.equal(echoes.wake.geometry.drawRange.count,0);
+  echoes.dispose();
+});
 
 test('only successful targeted actions roll once for a meteor; extra projectiles and hits do not reroll',()=>{
   const s=suitCombat(),e=s.enemies[0];

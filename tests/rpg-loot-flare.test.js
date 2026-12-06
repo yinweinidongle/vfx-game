@@ -7,6 +7,8 @@ import {GameState, readSave} from '../src/game/GameState.js';
 import {ENCOUNTERS} from '../src/game/GameData.js';
 import {LootFlare} from '../src/game/LootFlare.js';
 import {LootSound, LOOT_SOUNDS, FORGE_SOUNDS} from '../src/game/LootSound.js';
+import {GameLootVFX} from '../src/game/GameLootVFX.js';
+import {dropAbyssBook} from '../src/game/AbyssTickets.js';
 
 const player = {x: 0, z: 0};
 const camera = new PerspectiveCamera();
@@ -76,6 +78,37 @@ test('same-site bursts keep the highest rarity, freeze their launch orientation 
     mesh.geometry.dispose();
     mesh.material.dispose();
   }
+});
+
+test('challenge book flashes at launch and contact, survives a Taichu cut-in, and stays marked until collected', () => {
+  const state=new GameState('sword');
+  state.save.level=65;
+  state.started=new Set(ENCOUNTERS.map(enemy=>enemy.id));
+  state.random=()=>0;
+  dropAbyssBook(state,{x:state.player.x,z:state.player.z},0);
+  const book=state.drops[0], birth=state.events.find(event=>event.type==='abyssBookDrop');
+  const effect=new GameLootVFX(new Group(),state,{},camera);
+  effect.handle(birth);
+  effect.update(0);
+  assert.ok(effect.flare.layers.every(mesh=>mesh.count===1));
+  assert.equal(effect.flare.layers[1].geometry.attributes.aCue.getY(0),4);
+  while(!book.landed)state.update(1/60,{dx:0,dz:0});
+  effect.handle(state.events.find(event=>event.type==='abyssBookLand'));
+  effect.update(1.55,true);
+  assert.equal(effect.flare.layers[1].count,0);
+  assert.ok(effect.flare.pool.some(flare=>flare.book&&flare.landed&&flare.alive&&flare.age===0));
+  effect.update(.08);
+  assert.equal(effect.flare.layers[1].count,1);
+  assert.equal(effect.flare.layers[1].geometry.attributes.aCue.getZ(0),1);
+  assert.equal(effect.bookBeacon.count,1);
+  effect.update(.75);
+  assert.equal(effect.flare.layers[1].count,0);
+  assert.equal(effect.bookBeacon.count,1);
+  for(let i=0;i<120;i++)state.update(1/60,{dx:0,dz:0});
+  effect.update(.04);
+  assert.equal(state.save.abyssBooks,1);
+  assert.equal(effect.bookBeacon.count,0);
+  effect.dispose();
 });
 
 test('the shipped audio bank has ten distinct audible non-clipping cues with silent boundaries', async () => {

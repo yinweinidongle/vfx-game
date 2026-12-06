@@ -178,7 +178,7 @@ export class RPGGame {
         this.updateAim();
         this.accumulator+=simDt;
         this.hitStop=Math.max(0,this.hitStop-dt);
-        if(this.input.attacking)this.state.attack(this.aim.x,this.aim.z);
+        this.input.updateAttack(dt);
         let steps=0;
         while(this.accumulator>=1/60&&steps<4){
           if(this.hitStop<=0)this.state.update(1/60,this.input);

@@ -158,7 +158,7 @@ export class GameActors {
     view.pivot.rotation.z = p.dash > 0 ? -.25 : T.MathUtils.damp(view.pivot.rotation.z, 0, 12, dt);
     view.archerRig?.update();
     this.gearAppearance?.update(dt);
-    this.afterimages?.update(dt,this.state.stats.taichu&&!this.state.dead,p.x,p.z);
+    this.afterimages?.update(dt,this.state.stats.taichu&&!this.state.dead,p.x,p.z,p.dash>0);
     this.growthTint.set(this.state.growth.color);
     for(const m of this.weaponMaterials)if(m.emissive){m.emissive.copy(this.growthTint);m.emissiveIntensity=this.state.growth.tier*(p.action==='attack'?.3:.09);if(this.gearAppearance?.weaponStyle){const f=this.gearAppearance.weaponStyle;m.emissive.set(f.from).lerp(this.growthTint.set(f.to),f.mix);m.emissiveIntensity+=f.power*.32;}}
     for (const m of view.materials) if (m.emissive) m.emissive.setRGB(p.hurtFlash > 0 ? .16 : 0, 0, 0);

@@ -57,6 +57,43 @@ function makeBookPool() {
  return pool;
 }
 
+function makeBookBeacon() {
+ const geometry=new T.PlaneGeometry(2,1).translate(0,.5,0);
+ geometry.setAttribute('aPulse',new T.InstancedBufferAttribute(new Float32Array(ABYSS_BOOK_DROP_CAP*2),2).setUsage(T.DynamicDrawUsage));
+ const material=new T.ShaderMaterial({
+  uniforms:{uPink:{value:new T.Color(ABYSS_BOOK.color)}},transparent:true,depthWrite:false,
+  side:T.DoubleSide,forceSinglePass:true,
+  vertexShader:`
+   attribute vec2 aPulse;
+   varying vec2 vUv,vPulse;
+   void main(){
+    vUv=uv;vPulse=aPulse;
+    gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+   }`,
+  fragmentShader:`
+   uniform vec3 uPink;
+   varying vec2 vUv,vPulse;
+   void main(){
+    float y=vUv.y, x=abs(vUv.x*2.-1.);
+    float peak=vPulse.x, glint=vPulse.y;
+    float taper=mix(1.,.28,y);
+    float shaft=exp(-pow(x*8./taper,2.))*pow(1.-y,1.6);
+    float mantle=exp(-pow(x*3.6/taper,2.))*pow(1.-y,2.1);
+    float scan=exp(-pow((y-glint)*21.,2.))*shaft;
+    float lens=exp(-x*5.8-y*12.)*(1.-smoothstep(.8,1.,x));
+    float fade=smoothstep(0.,.065,y);
+    float alpha=(shaft*(.20+.49*peak)+mantle*(.11+.32*peak)+lens*.24+scan*.32)*fade;
+    if(alpha<.006)discard;
+    vec3 color=mix(uPink*2.2+vec3(.0,.022,.11),vec3(2.5,.54,1.37),clamp(shaft*.32+scan*.30+peak*.18,0.,1.));
+    gl_FragColor=vec4(color,min(.94,alpha));
+   }`,
+ });
+ const pool=new T.InstancedMesh(geometry,material,ABYSS_BOOK_DROP_CAP);
+ pool.instanceMatrix.setUsage(T.DynamicDrawUsage);
+ pool.count=0;pool.visible=false;pool.frustumCulled=false;pool.renderOrder=6;
+ return pool;
+}
+
 function groundMaterial(source, clock) {
  const material=source.clone();
  material.onBeforeCompile=shader=>{
@@ -116,6 +153,7 @@ export class GameLootVFX{
   this.pickup=new LootPickupVFX(this.group,camera);
   this.stones=makeStonePool();this.group.add(this.stones);
   this.books=makeBookPool();this.group.add(this.books);
+  this.bookBeacon=makeBookBeacon();this.group.add(this.bookBeacon);
   this.clock={value:0};
   for(const [id,root]of Object.entries(templates)){
    root.updateWorldMatrix(true,true);const parts=[],outlines=[],bounds=new T.Box3().setFromObject(root),clearance=-bounds.min.z;
@@ -154,7 +192,7 @@ export class GameLootVFX{
  }
  update(dt=0,presenting=false){
   this.clock.value+=dt;
-  this.visibleDrops.length=0;for(const bucket of this.buckets.values())bucket.count=bucket.landed=0;let beams=0,stones=0,books=0;
+  this.visibleDrops.length=0;for(const bucket of this.buckets.values())bucket.count=bucket.landed=0;let beams=0,stones=0,books=0,beacons=0;
   for(const d of this.state.drops){
    if(!d.alive||(!d.gear&&!d.stones&&!d.abyssBook)||Math.hypot(d.x-this.state.player.x,d.z-this.state.player.z)>40)continue;
    if(d.stones){
@@ -165,11 +203,23 @@ export class GameLootVFX{
     if(books>=ABYSS_BOOK_DROP_CAP)continue;
     this.visibleDrops.push(d);
     const age=Math.min(1,d.age/d.flight);
-    this.dummy.position.set(d.x,Math.max(d.y??0,heightAt(d.x,d.z)+.13),d.z);
+    const y=Math.max(d.y??0,heightAt(d.x,d.z)+.13);
+    this.dummy.position.set(d.x,y,d.z);
     this.dummy.rotation.set((1-age)*3.9,d.seed+(1-age)*4.5,(1-age)*.65);
     this.dummy.scale.setScalar(.96);
     this.dummy.updateMatrix();
     this.books.setMatrixAt(books++,this.dummy.matrix);
+    if(!presenting && d.landed){
+     const sinceLanding=Math.max(0,d.age-d.flight);
+     const peak=1-T.MathUtils.smoothstep(sinceLanding,.04,.57);
+     this.dummy.position.set(d.x,y+.025,d.z);
+     const camera=this.camera;
+     this.dummy.rotation.set(0,camera?Math.atan2(camera.position.x-d.x,camera.position.z-d.z):0,0);
+     this.dummy.scale.set(.61+.16*peak,1.75+1.12*peak,1);
+     this.dummy.updateMatrix();
+     this.bookBeacon.geometry.attributes.aPulse.setXY(beacons,peak,(sinceLanding*.65+(d.seed%1))%1);
+     this.bookBeacon.setMatrixAt(beacons++,this.dummy.matrix);
+    }
     continue;
    }
    if(this.visibleDrops.length>=CAP)continue;
@@ -211,6 +261,9 @@ export class GameLootVFX{
   this.books.count=books;
   this.books.visible=books>0;
   if(books)this.books.instanceMatrix.needsUpdate=true;
+  this.bookBeacon.count=beacons;
+  this.bookBeacon.visible=beacons>0;
+  if(beacons)this.bookBeacon.instanceMatrix.needsUpdate=this.bookBeacon.geometry.attributes.aPulse.needsUpdate=true;
   if(stones){this.stones.material.uniforms.uTime.value=this.state.time;this.stones.instanceMatrix.needsUpdate=true;}
   this.flare.update(dt,presenting);
   this.pickup.update(this.state.drops,dt,this.clock.value);

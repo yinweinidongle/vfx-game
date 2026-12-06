@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameState, readSave } from '../src/game/GameState.js';
+import { GameInput } from '../src/game/GameInput.js';
 import { ENCOUNTERS, SAVE_KEY, distance, isLand } from '../src/game/GameData.js';
 import { GameNavigation } from '../src/game/GameNavigation.js';
 import { ABYSS_REALM } from '../src/game/RealmData.js';
@@ -53,9 +54,12 @@ test('level 110 and later cycles grow enemy numbers, level, hit points, armor an
 
 test('a paid entry, a partial wave and a cleared boss survive saves without another entry charge', () => {
   let state = new GameState();
-  state.save.gold=50001;
+  assert.equal(ABYSS_BOOK.price,50000);
+  state.save.gold=50000*ABYSS_ENTRY_COST-1;
   assert.equal(state.realms.enter('abyss'),false);
   assert.equal(buyAbyssBooks(state,2),false);
+  assert.equal(buyAbyssBooks(state,ABYSS_ENTRY_COST),false);
+  state.save.gold+=2;
   assert.equal(buyAbyssBooks(state,ABYSS_ENTRY_COST),true);
   assert.equal(state.save.gold,1);
   assert.equal(state.realms.enter('abyss'),false,'the level gate still applies');
@@ -128,7 +132,47 @@ test('book rolls match the normal epic odds, retain a separate ground item and b
   assert.ok(next.events.some(event=>event.type==='hit'));
 });
 
-test('abyss loot gives an exact 3% Taichu chance and triples the marginal epic chance even with pity', () => {
+test('a complete left click between frames attacks once after loading a new reincarnation', t => {
+  const old = new GameState();
+  old.save.won=true;
+  old.save.challenge=5;
+  const state=storeAndLoad(old.nextCycle());
+  assert.equal(state.save.challenge,6);
+  const inputWindow=new EventTarget();
+  const originalWindow=globalThis.window;
+  globalThis.window=inputWindow;
+  t.after(()=>{if(originalWindow===undefined)delete globalThis.window;else globalThis.window=originalWindow;});
+  const canvas=new EventTarget();
+  canvas.getBoundingClientRect=()=>({left:0,top:0,width:640,height:360});
+  const game={state,aim:{x:state.player.x,z:state.player.z-6},ready:true,audio:{start(){}}};
+  const input=new GameInput(game,canvas);
+  t.after(()=>input.dispose());
+  const mouse=type=>Object.assign(new Event(type),{button:0,clientX:320,clientY:180});
+  function click() {
+    canvas.dispatchEvent(mouse('pointerdown'));
+    inputWindow.dispatchEvent(mouse('pointerup'));
+  }
+  click();
+  assert.equal(input.attacking,false);
+  input.updateAttack(1/60);
+  assert.equal(state.events.filter(e=>e.type==='attack').length,1);
+  assert.ok(state.projectiles.some(shot=>shot.alive&&shot.primary));
+  state.player.attackCooldown=.05;
+  click();
+  input.updateAttack(1/60);
+  assert.equal(state.events.filter(e=>e.type==='attack').length,1);
+  state.player.attackCooldown=0;
+  input.updateAttack(1/60);
+  input.updateAttack(1/60);
+  assert.equal(state.events.filter(e=>e.type==='attack').length,2);
+  state.player.attackCooldown=0;
+  click();
+  inputWindow.dispatchEvent(new Event('blur'));
+  input.updateAttack(1/60);
+  assert.equal(state.events.filter(e=>e.type==='attack').length,2);
+});
+
+test('abyss loot gives an exact 15% Taichu chance and triples the marginal epic chance even with pity', () => {
   for(const enemy of [{elite:true,abyss:true},{elite:true,abyss:true,abyssBoss:true}]) {
     for(const misses of [0,11]) {
       const roll = (taichu, grade) => {
@@ -136,7 +180,7 @@ test('abyss loot gives an exact 3% Taichu chance and triples the marginal epic c
         return lootRoll(enemy,()=>numbers.shift(),misses,51);
       };
       const taichu = ABYSS_TAICHU_CHANCE;
-      assert.equal(taichu,.03);
+      assert.equal(taichu,.15);
       const gearChance = misses>=11 || enemy.abyssBoss ? 1 : .72;
       const epic = epicDropChance(enemy,misses,51)*3/(gearChance*(1-taichu));
       assert.equal(roll(taichu-1e-8,.99).rarity,TAICHU_RARITY);

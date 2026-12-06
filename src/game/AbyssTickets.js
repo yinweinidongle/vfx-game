@@ -3,7 +3,7 @@ import { TAICHU_UNLOCK_LEVEL } from './Progression.js';
 import { cleanLootMotion, createLootMotion, serializeLootMotion } from './LootMotion.js';
 import { isLand } from './GameData.js';
 
-export const ABYSS_BOOK = { name: '深渊挑战书', color: '#de0065', price: 5000, icon: 7, level: TAICHU_UNLOCK_LEVEL };
+export const ABYSS_BOOK = { name: '深渊挑战书', color: '#de0065', price: 50000, icon: 7, level: TAICHU_UNLOCK_LEVEL };
 export const ABYSS_ENTRY_COST = 10;
 export const ABYSS_BOOK_DROP_CAP = 24;
 

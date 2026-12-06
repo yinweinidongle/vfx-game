@@ -4,8 +4,8 @@ import { ABYSS_BOOK } from './AbyssTickets.js';
 
 const CAPACITY = 32;
 const BOOK_TIER = 4;
-const REACH = [1.45, 3.7, 7.6, 9.0, 5.5];
-const LIFE = [.34, .55, .79, .82, .53];
+const REACH = [1.45, 3.7, 7.6, 9.0, 6.6];
+const LIFE = [.34, .55, .79, .82, .68];
 const bookPink = new T.Color(ABYSS_BOOK.color).toArray().map(value=>value.toFixed(5)).join(',');
 // Azimuth, elevation, reach, half-width, minimum quality. The foreground fan,
 // upright lance and lateral counter-stroke are deliberately different shapes.
@@ -73,7 +73,9 @@ const rayVertex = declarations + `
     float coreWidth=aShape.w*(vTier<.5?.48:vTier<1.5?.78:1.)*mix(1.,.48,smoothstep(.18,.70,vAge));
     center.xy+=side*position.x*reach*coreWidth*profile;
     float grade=vTier>3.5?2.:vTier;
-    vGain=(1.-smoothstep(.16,grade>2.5?.93:.72,vAge))*step(aGrade-.1,grade)*mix(1.,.65,vLand);
+    float fade=vTier>3.5?.84:grade>2.5?.93:.72;
+    float contact=vTier>3.5?.92:.65;
+    vGain=(1.-smoothstep(.16,fade,vAge))*step(aGrade-.1,grade)*mix(1.,contact,vLand);
     gl_Position=projectionMatrix*center;
   }
 `;
@@ -87,9 +89,9 @@ const rayFragment = palette + `
     float twinkle=flash((fract(vSeed*.4+vUV.y*.25)-.5)*.06);
     float opacity=min(1.,vGain*(edge*.97+split*.30)*(1.-smoothstep(.84,1.,vUV.y))*mix(1.,twinkle,step(2.5,vTier)));
     if(opacity<.008) discard;
-    vec3 body=vTier>3.5?edgeColor()*4.15:vTier>2.5?vec3(.11,2.25,1.87):vTier>1.5?vec3(2.8,1.36,.033):vTier>.5?vec3(1.65,.42,2.8):vec3(1.9,2.,2.18);
+    vec3 body=vTier>3.5?edgeColor()*3.1+vec3(0.,.015,.16):vTier>2.5?vec3(.11,2.25,1.87):vTier>1.5?vec3(2.8,1.36,.033):vTier>.5?vec3(1.65,.42,2.8):vec3(1.9,2.,2.18);
     vec3 color=mix(edgeColor()*1.05,body,1.-smoothstep(.32,.84,x));
-    color=mix(color,heartColor()*mix(3.3,4.9+.85*twinkle,step(2.5,vTier)),spine);
+    color=mix(color,heartColor()*mix(3.3,4.9+.85*twinkle,step(2.5,vTier)),spine*(vTier>3.5?.65:1.));
     gl_FragColor=vec4(color,opacity);
   }
 `;
@@ -199,7 +201,7 @@ export class LootFlare {
     const landed = event.type==='gearLand'||event.type==='abyssBookLand';
     const tier = book ? BOOK_TIER : T.MathUtils.clamp(Math.trunc(event.rarity) || 0, 0, BOOK_TIER - 1);
     const priority = book ? 2.5 : tier;
-    const nearby = this.pool.find(p => p.alive && p.book === book && p.landed === landed && p.age < .06 &&
+    const nearby = !book && this.pool.find(p => p.alive && !p.book && p.landed === landed && p.age < .06 &&
       Math.hypot(p.x - event.x, p.z - event.z) < .85);
     if (nearby && nearby.tier >= tier) return;
 
@@ -211,11 +213,12 @@ export class LootFlare {
       });
       if (slot.priority > priority) return;
     }
-    const y = landed ? heightAt(event.x, event.z) + .15 : event.y;
+    const y = landed ? heightAt(event.x, event.z) + (book ? .43 : .15) : event.y;
     const seed = ((event.lootId || 1) * .618033989 % 1) * Math.PI * 2;
     const heading = this.camera ? Math.atan2(this.camera.position.x - event.x, this.camera.position.z - event.z) : 0;
     Object.assign(slot, {alive: true, x: event.x, y, z: event.z, tier, priority, book, landed, age: 0, seed, heading,
-      lootId:event.lootId, drop, reach: REACH[tier] * (landed ? .32 : 1), life: drop?.flight || LIFE[tier] * (landed ? .63 : 1)});
+      lootId:event.lootId, drop, reach: REACH[tier] * (landed ? (book ? .62 : .32) : 1),
+      life: drop?.flight || LIFE[tier] * (landed && !book ? .63 : 1)});
   }
 
   settle(lootId) {
@@ -227,14 +230,16 @@ export class LootFlare {
     for (const burst of this.pool) {
       if (!burst.alive) continue;
       const drop=burst.drop;
+      // The cut-in holds the world. Preserve the entire book contact flash for gameplay.
+      if (presenting && (drop || burst.book)) continue;
       burst.age=drop ? drop.age : burst.age+dt;
       if (burst.age >= burst.life || (drop && (!drop.alive || drop.landed))) {
         burst.alive = false;
         burst.drop = null;
         continue;
       }
-      if (drop && presenting) continue; // The cut-in has its own light; resume the world flare on release.
-      this.transform.position.set(drop?.x??burst.x, drop?.y??burst.y, drop?.z??burst.z);
+      const y=drop?.y==null ? burst.y : drop.y+(burst.book ? .26 : 0);
+      this.transform.position.set(drop?.x??burst.x, y, drop?.z??burst.z);
       this.transform.rotation.set(0, burst.heading, 0);
       this.transform.scale.setScalar(burst.reach);
       this.transform.updateMatrix();

@@ -49,7 +49,6 @@ export class GameUI {
     window.addEventListener('pointerup',()=>{if(this.awaitingRelease){this.awaitingRelease=false;this.ignoreClicksUntil=performance.now()+150;}},{capture:true,signal:game.input.abort.signal});
     this.dialog.addEventListener('pointerdown',()=>{this.awaitingRelease=false;this.ignoreClicksUntil=0;},true);
     this.dialog.addEventListener('click',e=>{if(this.awaitingRelease||performance.now()<this.ignoreClicksUntil){e.preventDefault();e.stopImmediatePropagation();}},true);
-    this.dialog.addEventListener('close', () => { game.input.clear(); });
     this.region(zoneAt(this.state.player.x,this.state.player.z));
   }
   open(html, className = '') {
@@ -66,7 +65,7 @@ export class GameUI {
       if (this.deferredVictory) { this.deferredVictory=false; this.victory(); return; }
       if (this.state.pendingBoons > 0) { this.boon(); return; }
     }
-    this.dialog.close(); this.game.paused = false; this.game.audio.resume(); this.game.input.clear();
+    this.game.input.clear(); this.dialog.close(); this.game.paused = false; this.game.audio.resume();
   }
   pause() {
     const saved = this.game.save();

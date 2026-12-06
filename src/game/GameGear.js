@@ -1,7 +1,6 @@
 import { advanceLoot, startLootPickup, advanceLootPickup, createLootMotion, serializeLootMotion } from './LootMotion.js';
-import { equipmentProfile, weaponKind } from './EquipmentCatalog.js';
+import { weaponKind } from './EquipmentCatalog.js';
 import { GEAR_CAPACITY,GEAR_SLOTS,EPIC_RARITY,TAICHU_RARITY,gearName,lootRoll,enhancementInfo,gearSellValue,cultivationCost,shopStock } from './GearData.js';
-import { TAICHU_UNLOCK_LEVEL } from './Progression.js';
 import { INTERACTABLES,distance } from './GameData.js';
 
 /** All transactions validate again at execution; UI labels are never authoritative. */
@@ -37,15 +36,14 @@ export class GameGear{
   }
   drop(enemy){
     const s = this.state;
-    const ground = s.drops.filter(d => d.alive && d.gear);
-    const roll = lootRoll(enemy, () => s.random(), s.save.gearPity, s.save.level,
-      s.save.level >= TAICHU_UNLOCK_LEVEL ? this.missingTaichu(ground) : undefined);
+    const roll = lootRoll(enemy, () => s.random(), s.save.gearPity, s.save.level);
     if (!roll) { s.save.gearPity++; return; }
     s.save.gearPity = 0;
     const taichu = roll.rarity === TAICHU_RARITY;
     const level = Math.max((enemy.level || 1) + s.save.challenge * 3, Math.floor(s.save.level * (taichu ? 1 : .85)));
     const gear = {...roll, level, enhance:0};
-    if (gear.slot === 'weapon' && !gear.weaponKind) gear.weaponKind = s.kind === 'ice' ? 'bow' : s.save.nextLootId % 2 ? 'dao' : 'jian';
+    if (gear.slot === 'weapon') gear.weaponKind = s.kind === 'ice' ? 'bow' : s.save.nextLootId % 2 ? 'dao' : 'jian';
+    const ground = s.drops.filter(d => d.alive && d.gear);
     if (ground.length >= 96) {
       const oldest = ground.reduce((least, drop) => drop.gear.rarity < least.gear.rarity ? drop : least);
       oldest.alive = false;
@@ -58,18 +56,6 @@ export class GameGear{
     s.drops.push({lootId, x:enemy.x, z:enemy.z, age:0, alive:true, gear, ...motion});
     this.syncGround();
     s.emit('gearDrop', {lootId, x:enemy.x, y:motion.y, z:enemy.z, rarity:roll.rarity, gear});
-  }
-  missingTaichu(ground) {
-    const s = this.state;
-    const owned = new Set();
-    const reserve = item => {
-      if (item.rarity === TAICHU_RARITY) owned.add(equipmentProfile(item,s.kind).id);
-    };
-    s.save.gearBag.forEach(reserve);
-    ground.forEach(drop => reserve(drop.gear));
-    return Object.keys(GEAR_SLOTS).flatMap(slot => slot !== 'weapon' ? [{slot}] :
-      (s.kind === 'ice' ? ['bow'] : ['dao','jian']).map(family => ({slot,weaponKind:family})))
-      .filter(spec => !owned.has(equipmentProfile({...spec,rarity:TAICHU_RARITY},s.kind).id));
   }
   updateDrop(drop,dt) {
     const s = this.state, rarity = drop.gear.rarity;

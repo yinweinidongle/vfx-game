@@ -32,7 +32,7 @@ export function openRealmAtlas(ui) {
   const abyssAction = abyss ? '查看深渊进度' : journey.realm ? '从灯台启程' :
     locked ? `Lv.${ABYSS_BOOK.level} 解锁` : !canEnter ? '引路至灯台' : short ? '挑战书不足' : '进入深渊';
   const abyssCard = `<article class="realm-abyss">
-    <div><h2>${ABYSS_REALM.name}</h2><p>${ABYSS_REALM.summary} 51 级起，每次击杀有 ${ABYSS_TAICHU_CHANCE*100}% 概率掉落尚未拥有的太初装备。史诗掉率 ×3。</p>
+    <div><h2>${ABYSS_REALM.name}</h2><p>${ABYSS_REALM.summary} 51 级起，每次击杀有 ${ABYSS_TAICHU_CHANCE*100}% 概率掉落太初装备。史诗掉率 ×3。</p>
     <small>${ABYSS_BOOK.name} <b>${state.save.abyssBooks.toLocaleString()} / ${ABYSS_ENTRY_COST}</b>
     ${journey.progress.wins.abyss ? ` · 已通关 ${journey.progress.wins.abyss} 次` : ''}</small></div>
     <button data-enter-realm="abyss" ${!abyss&&(journey.realm||locked||(canEnter&&short))?'disabled':''}>${abyssAction}</button></article>`;
