@@ -6,6 +6,7 @@ import { heightAt } from './GameData.js';
 export async function loadRuins(world) {
   const gltf=await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}game/models/ruins-library.glb`);
   world.resources.push(gltf.scene);
+  const patina=world.landscape?.floor?new T.Color(world.landscape.floor):null;
   const placements=new Map();
   const add=(name,x,z,scale=1,yaw=0,y=heightAt(x,z))=>{
     if(!placements.has(name))placements.set(name,[]);
@@ -61,6 +62,7 @@ export async function loadRuins(world) {
     source.traverse(o=>{
       if(!o.isMesh)return;
       const geometry=o.geometry.clone().applyMatrix4(relative.copy(inverse).multiply(o.matrixWorld)),material=o.material.clone();
+      if(patina)material.color?.lerp(patina,.36);
       material.onBeforeCompile=s=>{
         s.uniforms.uHero=world.hero;
         s.vertexShader='varying vec3 vRuins;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvRuins=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;');

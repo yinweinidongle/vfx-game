@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameState, readSave } from '../src/game/GameState.js';
-import { ENCOUNTERS, SAVE_KEY, isLand, distance } from '../src/game/GameData.js';
+import { ENCOUNTERS, INTERACTABLES, SAVE_KEY, isLand, distance } from '../src/game/GameData.js';
 import { encounterProfile, MAX_ACTIVE_ENEMIES } from '../src/game/EncounterDirector.js';
 import { spiritViewFade } from '../src/game/SpiritViewFade.js';
+import { landscapeSegments, reincarnationLandscape } from '../src/game/ReincarnationLandscape.js';
+import { GameNavigation } from '../src/game/GameNavigation.js';
 
 const idle={dx:0,dz:0};
 function arena(index=0,cycle=0) {
@@ -14,6 +16,45 @@ function arena(index=0,cycle=0) {
 }
 const tick=(s,time)=>{for(let i=0;i<Math.ceil(time*60);i++)s.update(1/60,idle);};
 const killWave=s=>{for(const e of [...s.enemies])if(e.hp>0)s.hit(e,1e8,'frost');};
+
+test('reincarnation changes the climate immediately and remixes routes when a climate returns',()=>{
+  const first=reincarnationLandscape(0);
+  assert.equal(first.landmarks.length,0);
+  const starts=Array.from({length:4},(_,i)=>reincarnationLandscape(i+1));
+  assert.equal(new Set(starts.map(landscape=>landscape.id)).size,4);
+  assert.equal(new Set(starts.map(landscape=>JSON.stringify(landscape.roads))).size,4);
+  const returned=reincarnationLandscape(5);
+  assert.equal(returned.id,starts[0].id);
+  assert.notDeepEqual(returned.roads,starts[0].roads);
+  assert.ok(distance(returned.landmarks[0],starts[0].landmarks[0])>3);
+  for(const count of [1,4,5,17,100,2500,Number.MAX_SAFE_INTEGER]){
+    const profile=reincarnationLandscape(count);
+    const save={...new GameState('ice').save,challenge:count};
+    const state=new GameState('ice',readSave({getItem:()=>JSON.stringify(save)}));
+    assert.deepEqual(state.landscape,profile);
+    assert.equal(landscapeSegments(profile).length,11);
+  }
+});
+
+test('landmarks keep their collision away from checkpoints and preserve both seal routes',()=>{
+  const points=['camp','seal0','camp2','seal1'].map(id=>INTERACTABLES.find(p=>p.id===id));
+  const boss=ENCOUNTERS.find(e=>e.boss);
+  for(const count of [1,2,3,4,5,6,7,8,13,91,100,501]){
+    const state=new GameState('sword',{...new GameState('sword').save,challenge:count});
+    state.obstacles=state.landscape.landmarks;
+    const nav=new GameNavigation(state);
+    for(const obstacle of state.obstacles)for(const p of [...points,boss]){
+      assert.ok(distance(obstacle,p)>obstacle.r+1.2);
+    }
+    state.save.seals=[false,false];
+    assert.ok(nav.find(-28,22,points[1].x,points[1].z),'forest '+count);
+    assert.equal(nav.find(-28,22,points[2].x,points[2].z),null,'sealed bridge '+count);
+    state.save.seals[0]=true;
+    assert.ok(nav.find(-28,22,points[3].x,points[3].z),'ruins '+count);
+    state.save.seals[1]=true;
+    assert.ok(nav.find(points[2].x,points[2].z,boss.x,boss.z),'throne '+count);
+  }
+});
 
 test('R into Q tracking does not expose giant halo polygons across the near plane',()=>{
   assert.equal(spiritViewFade(2.143,6.309,-1.431),0,'recorded R-to-Q camera intersection');

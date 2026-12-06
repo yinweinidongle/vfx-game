@@ -6,6 +6,8 @@ import { REALM_LOCATIONS } from './RealmData.js';
 export class WorldLighting {
   constructor(game) {
     this.game = game;
+    const landscape=game.state.landscape;
+    this.landscape=landscape?.index?{sky:new T.Color(landscape.sky),sun:new T.Color(landscape.sun),fog:landscape.fog}:null;
     this.realmColors=Object.fromEntries(REALM_LOCATIONS.map(realm=>[realm.id,{sky:new T.Color(realm.sky),sun:new T.Color(realm.sun)}]));
     this.colors = Object.fromEntries(Object.entries({ day: '#8ca9af', dusk: '#777486', night: '#101f36',
       sun: '#fff1d2', sunset: '#ffaf72', moon: '#a2c7ff', sky: '#e0f2f0', darkSky: '#789cc7',
@@ -26,6 +28,13 @@ export class WorldLighting {
       g.scene.background.lerp(realm.sky,.83-n*.52);g.scene.fog.color.copy(g.scene.background);
       g.sun.color.lerp(realm.sun,.7-n*.42);g.sky.color.lerp(realm.sun,.40);
       g.sun.intensity*=realmId==='stars' ? .71 : .80;
+    }else if(this.landscape){
+      const era=this.landscape;
+      g.scene.background.lerp(era.sky,.82-n*.55);
+      g.scene.fog.color.copy(g.scene.background);
+      g.scene.fog.density=era.fog+n*.004;
+      g.sun.color.lerp(era.sun,.75-n*.47);
+      g.sky.color.lerp(era.sky,.28);
     }
     g.sky.intensity = (1.15 - n * .56) * (1 - framing * .23) * (realm ? .88 : 1);
     g.scene.environmentIntensity = (.38 - n * .17) * (1 - framing * .24);

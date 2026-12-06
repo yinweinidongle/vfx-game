@@ -29,20 +29,28 @@ export class GameMap {
   }
   makeRelief() {
     const map=this.terrain=document.createElement('canvas');map.width=1136;map.height=800;const c=map.getContext('2d'),data=c.createImageData(map.width,map.height),b=this.bounds;
+    const landscape=this.state.landscape;
+    const tint=landscape.map?landscape.map.slice(1).match(/../g).map(c=>parseInt(c,16)):null;
+    const landColors=[[57,91,77],[75,90,92],[66,78,99]].map((zone,i)=>
+      tint?zone.map((v,k)=>v*.24+tint[k]*(.67+i*.065)):zone);
     for(let iy=0;iy<map.height;iy++)for(let ix=0;ix<map.width;ix++){
       const x=b.x+ix/8,z=b.z+iy/8;let edge=Infinity,zone=0;
       for(let i=0;i<ZONES.length;i++){const a=ZONES[i],d=Math.hypot(x-a.x,z-a.z)-a.radius;if(d<edge){edge=d;zone=i;}}
       for(const a of CONNECTIONS)edge=Math.min(edge,segmentDistance(x,z,...a.slice(0,4))-a[4]);
       const n=Math.sin(x*.53+Math.sin(z*.41))*.25+Math.sin(z*1.19+x*.31)*.13+Math.sin(x*4.1+z*2.8)*.035;
       const k=(iy*map.width+ix)*4;let color;
-      if(edge<0){const base=[[57,91,77],[75,90,92],[66,78,99]][zone];const relief=Math.sin(x*.11)*.12+Math.sin(z*.13)*.07;const light=.94+n*.24+relief-Math.exp(edge*1.3)*.24;const shore=Math.exp(-Math.pow((edge+.38)/.12,2))*.6;color=base.map((v,i)=>v*light+shore*[94,104,89][i]);}
+      if(edge<0){const base=landColors[zone];const relief=Math.sin(x*.11)*.12+Math.sin(z*.13)*.07;const light=.94+n*.24+relief-Math.exp(edge*1.3)*.24;const shore=Math.exp(-Math.pow((edge+.38)/.12,2))*.6;color=base.map((v,i)=>v*light+shore*[94,104,89][i]);}
       else{const glow=Math.exp(-edge*.8)*.4;color=[13+glow*20+n*4,29+glow*28+n*6,38+glow*27+n*7];}
       data.data[k]=color[0];data.data[k+1]=color[1];data.data[k+2]=color[2];data.data[k+3]=255;
     }
     c.putImageData(data,0,0);c.save();c.scale(8,8);c.translate(-b.x,-b.z);c.lineCap='round';c.lineJoin='round';
     this.drawContours(c);
-    for(const road of [[[-28,25],[-24,-16]],[[-24,-3],[18,-10],[51,24]]]){
+    for(const road of landscape.roads){
       c.beginPath();road.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.strokeStyle='#c2ba9632';c.lineWidth=2.4;c.stroke();c.strokeStyle='#cfcaad50';c.lineWidth=.35;c.stroke();
+    }
+    for(const {x,z,r} of landscape.landmarks){
+      c.fillStyle=landscape.rock;c.strokeStyle=landscape.accent+'be';c.lineWidth=.17;
+      c.beginPath();c.moveTo(x-r,z+.35*r);c.lineTo(x-.34*r,z-.75*r);c.lineTo(x+.26*r,z-.43*r);c.lineTo(x+r,z+.42*r);c.closePath();c.fill();c.stroke();
     }
     for(let i=0;i<this.state.obstacles.length;i++){
       const o=this.state.obstacles[i];if(o.r>.81)continue;

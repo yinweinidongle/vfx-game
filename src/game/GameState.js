@@ -17,6 +17,7 @@ import { damageThroughDefense, levelsEarned, TAICHU_UNLOCK_LEVEL } from './Progr
 import { cleanGroundStones, dropSpiritStones, groundStones } from './SpiritStones.js';
 import { RealmJourney, readRealmProgress } from './RealmJourney.js';
 import { ABYSS_BOOK, collectAbyssBook, dropAbyssBook, readAbyssBooks, readGroundBooks, serializeGroundBooks } from './AbyssTickets.js';
+import { reincarnationLandscape } from './ReincarnationLandscape.js';
 
 const fresh = kind => ({ version: 1, kind, level: 1, xp: 0, gold: 0, seals: [false, false], cleared: [], opened: [], memories: [], inventory: [], equipment: {}, boons: { power: 0, vitality: 0, spirit: 0 }, checkpoint: 'camp', playTime: 0, kills: 0, deaths: 0, won: false, challenge: 0, pendingBoons: 0, trackedChapter: 0, gearBag:[],gearEquipped:{},nextGearId:1,gearPity:0,shopEpoch:0,shopBought:[],groundGear:[],nextLootId:1 });
 export function readSave(storage,key=SAVE_KEY) {
@@ -58,6 +59,7 @@ export class GameState {
     this.save = save || fresh(kind); if(!this.save.gearBag)readGearSave(this.save,this.save);this.kind = this.save.kind;this.gear=new GameGear(this);
     this.save.abyssBooks = readAbyssBooks(this.save.abyssBooks);
     this.cycle = sampleWorldCycle(this.save.playTime);
+    this.landscape = reincarnationLandscape(this.save.challenge);
     this.time = 0; this.events = []; this.enemies = []; this.obstacles = [];
     this.projectiles = Array.from({ length: 96 }, (_, id) => ({ id, alive: false, hit: new Set() }));
     this.zones = Array.from({ length: 24 }, () => ({ alive: false }));
